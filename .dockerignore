@@ -4,7 +4,6 @@ dist-server
 .env
 .env.*
 .git
-.github
 .gitignore
 .DS_Store
 Thumbs.db
@@ -18,6 +17,4 @@ kubectl
 k8s
 monitoring
 fix_test.js
-android
-capacitor.config.ts
 

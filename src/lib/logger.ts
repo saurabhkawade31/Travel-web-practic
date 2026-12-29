@@ -1,5 +1,3 @@
-import { apiUrl } from './api';
-
 export const logger = {
   error: (message: string, context?: any) => {
     // Log safe message to dev console
@@ -8,7 +6,7 @@ export const logger = {
     }
     // Remote logging to backend table/sheet
     try {
-      fetch(apiUrl('/api/logs'), {
+      fetch('/api/logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ level: 'error', message, context: String(context) }),
@@ -20,7 +18,7 @@ export const logger = {
       console.info(`[DEV] ${message}`, context || '');
     }
     try {
-      fetch(apiUrl('/api/logs'), {
+      fetch('/api/logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ level: 'info', message, context: String(context) }),
@@ -28,3 +26,4 @@ export const logger = {
     } catch (e) {}
   }
 };
+
