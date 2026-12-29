@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { validateEmail, validatePassword } from '../lib/validation';
-import { Map, Eye, EyeOff } from 'lucide-react';
+import { Plane, Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Car, UserCog } from 'lucide-react';
 import { motion } from 'motion/react';
 import GenuineIndiaMap from '../components/GenuineIndiaMap';
 import { toast } from 'sonner';
@@ -22,14 +22,13 @@ export default function Login() {
   useEffect(() => {
     if (location.state?.message) {
       setSuccess(location.state.message);
-      // Clear the state so it doesn't show again on refresh
       window.history.replaceState({}, document.title);
     }
   }, [location]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const emailError = validateEmail(email, true);
     if (emailError) {
       setError(emailError);
@@ -46,11 +45,11 @@ export default function Login() {
 
     try {
       const user = await api.login({ email, password });
-      
+
       if (user.role !== 'customer') {
         throw new Error('Please use the appropriate portal for your role.');
       }
-      
+
       login(user);
       localStorage.setItem('customerActiveTab', 'dashboard');
       navigate(`/dashboard/customer`);
@@ -59,7 +58,7 @@ export default function Login() {
       try {
         const parsedError = JSON.parse(err.message);
         errorMessage = parsedError.error || errorMessage;
-      } catch (e) {
+      } catch {
         errorMessage = err.message || errorMessage;
       }
       setError(errorMessage);
@@ -69,46 +68,70 @@ export default function Login() {
   };
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="min-h-[100dvh] relative flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-500 overflow-y-auto"
+      className="min-h-[100dvh] relative flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 overflow-y-auto bg-[#E8F2FF]"
     >
-      {/* Background Image */}
-      <div className="fixed inset-0 z-0 bg-[#F5F5F7] dark:bg-[#060608] transition-colors duration-500">
-        <GenuineIndiaMap />
+      {/* Map Backdrop with soft sky-blue travel atmosphere */}
+      <div className="fixed inset-0 z-0 pointer-events-none">
+        <div className="w-full h-full opacity-85">
+          <GenuineIndiaMap />
+        </div>
+        <div className="absolute inset-0 bg-gradient-to-br from-sky-100/55 via-blue-50/35 to-indigo-100/55" />
       </div>
 
-      <div className="relative z-20 w-full max-w-md mx-auto">
-        <div 
-          className="rounded-[24px] p-6 sm:p-12 shadow-2xl w-full bg-white/20 backdrop-blur-3xl border border-gray-200 transition-colors duration-500 relative overflow-hidden"
-        >
-          {/* Subtle noise for premium dark mode */}
-          <div className="absolute inset-0 opacity-[0.03] dark:opacity-[0.05] pointer-events-none mix-blend-overlay" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E")' }}></div>
-          
-          <div className="relative z-10 flex justify-center mb-6">
-            <Link to="/" className="hover:opacity-80 transition-opacity bg-white/50 p-3 rounded-full border border-gray-200">
-              <Map className="h-10 w-10 text-indigo-600" />
+      <motion.div
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.45, ease: 'easeOut' }}
+        className="relative z-20 w-full max-w-[430px] mx-auto"
+      >
+        <div className="rounded-[30px] p-6 sm:p-9 w-full bg-gradient-to-b from-white/95 via-white/90 to-[#DCEBFF]/90 backdrop-blur-2xl border border-white shadow-[0_25px_65px_-15px_rgba(37,99,235,0.28)] relative overflow-hidden">
+          {/* Subtle top glow */}
+          <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-64 h-40 rounded-full bg-blue-400/20 blur-3xl" />
+
+          {/* Travel Plane Logo Badge */}
+          <div className="relative z-10 flex flex-col items-center mb-5">
+            <Link
+              to="/"
+              title="YuvRaj Tour & Travelers"
+              className="group relative w-16 h-16 rounded-full bg-white shadow-md shadow-blue-500/15 border-2 border-blue-500/80 flex items-center justify-center hover:scale-105 transition-transform"
+            >
+              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-inner">
+                <Plane className="h-6 w-6 -rotate-12 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
             </Link>
+            <span className="mt-2.5 text-[11px] font-bold uppercase tracking-[0.18em] text-blue-600/80">
+              YuvRaj Tour &amp; Travelers
+            </span>
           </div>
-          <h2 className="relative z-10 text-center text-3xl font-extrabold text-gray-900 drop-shadow-sm transition-colors duration-500">
+
+          <h2 className="relative z-10 text-center text-3xl font-extrabold text-slate-900 tracking-tight">
             Welcome Back
           </h2>
-          <p className="relative z-10 mt-2 text-center text-sm text-gray-500 transition-colors duration-500">
-            Don't have an account?{' '}
-            <Link to="/register" className="font-medium text-indigo-600 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors">
+          <p className="relative z-10 mt-1.5 text-center text-sm text-slate-600">
+            Don&apos;t have an account?{' '}
+            <Link
+              to="/register"
+              className="font-semibold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+            >
               Register here
             </Link>
           </p>
 
-          <form className="relative z-10 mt-6 sm:mt-8 space-y-3 sm:space-y-6" onSubmit={handleSubmit}>
-            
+          <form className="relative z-10 mt-7 space-y-4" onSubmit={handleSubmit}>
+            {/* Email Field */}
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 ml-1 transition-colors duration-500">
-                Email address
+              <label
+                htmlFor="email"
+                className="flex items-center gap-2 text-xs font-bold text-slate-700 ml-1 mb-1.5"
+              >
+                <Mail className="h-4 w-4 text-blue-600" />
+                <span>Email address</span>
               </label>
-              <div className="mt-2">
+              <div className="relative">
                 <input
                   id="email"
                   name="email"
@@ -117,32 +140,46 @@ export default function Login() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="appearance-none block w-full px-4 py-2.5 sm:py-3 bg-white/50 border border-gray-200 rounded-xl shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] dark:shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] placeholder-gray-400 text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent sm:text-sm transition-all backdrop-blur-sm"
+                  className="block w-full px-4 py-3 bg-white/95 border border-blue-100 rounded-2xl shadow-sm placeholder-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500 text-sm font-medium transition-all"
                   placeholder="you@example.com"
                 />
               </div>
             </div>
 
+            {/* Password Field */}
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 ml-1 transition-colors duration-500">
-                Password
-              </label>
-              <div className="mt-2 relative">
+              <div className="flex items-center justify-between ml-1 mb-1.5">
+                <label
+                  htmlFor="password"
+                  className="flex items-center gap-2 text-xs font-bold text-slate-700"
+                >
+                  <Lock className="h-4 w-4 text-blue-600" />
+                  <span>Password</span>
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
                 <input
                   id="password"
                   name="password"
-                  type={showPassword ? "text" : "password"}
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="appearance-none block w-full px-4 py-2.5 sm:py-3 bg-white/50 border border-gray-200 rounded-xl shadow-[inset_0_2px_4px_rgba(0,0,0,0.05)] dark:shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] placeholder-gray-400 text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent sm:text-sm transition-all backdrop-blur-sm pr-10"
+                  className="block w-full px-4 py-3 pr-11 bg-white/95 border border-blue-100 rounded-2xl shadow-sm placeholder-slate-400 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500 text-sm font-medium transition-all"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-blue-600 transition-colors cursor-pointer"
                 >
                   {showPassword ? (
                     <EyeOff className="h-5 w-5" aria-hidden="true" />
@@ -153,24 +190,60 @@ export default function Login() {
               </div>
             </div>
 
+            {/* Primary Sign In CTA */}
             <div className="pt-2">
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex justify-center py-3.5 px-4 border border-transparent rounded-xl shadow-lg text-base font-medium text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 transform hover:scale-[1.02] transition-all duration-200"
+                className="w-full flex items-center justify-center gap-2.5 py-3.5 px-5 rounded-2xl shadow-lg shadow-blue-600/30 text-base font-semibold text-white bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-60 transform active:scale-[0.99] transition-all cursor-pointer"
               >
-                {loading ? 'Signing in...' : 'Sign in'}
+                <ShieldCheck className="h-5 w-5" />
+                <span>{loading ? 'Signing in...' : 'Sign in'}</span>
+                {!loading && <ArrowRight className="h-5 w-5" />}
               </button>
             </div>
-            
-            <div className="text-center mt-4">
-              <Link to="/forgot-password" className="text-sm font-medium text-indigo-600 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors">
-                Forgot password?
+
+            {/* Divider */}
+            <div className="relative py-2">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-blue-200/80" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="px-3 bg-white/80 rounded-full text-slate-500 font-semibold tracking-wider">
+                  Other Portals
+                </span>
+              </div>
+            </div>
+
+            {/* Working Portal Switcher Buttons */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <Link
+                to="/driver"
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-white/95 hover:bg-white border border-blue-100 text-slate-700 hover:text-blue-700 text-xs font-semibold shadow-sm transition-all"
+              >
+                <Car className="h-4 w-4 text-blue-600" />
+                <span>Driver Portal</span>
+              </Link>
+              <Link
+                to="/staff"
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-white/95 hover:bg-white border border-blue-100 text-slate-700 hover:text-blue-700 text-xs font-semibold shadow-sm transition-all"
+              >
+                <UserCog className="h-4 w-4 text-indigo-600" />
+                <span>Staff Portal</span>
+              </Link>
+            </div>
+
+            <div className="text-center pt-1">
+              <Link
+                to="/"
+                className="text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors"
+              >
+                &larr; Back to Home
               </Link>
             </div>
           </form>
         </div>
-      </div>
+      </motion.div>
     </motion.div>
   );
 }

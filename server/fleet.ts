@@ -1,5 +1,5 @@
 import { getDoc, getCachedRows, invalidateCache } from './sheets.ts';
-import { authenticateToken } from './auth.ts';
+import { authenticateToken, requireAdmin } from './auth.ts';
 
 export const setupFleetRoutes = (app: any, io: any) => {
   // Get all vehicles
@@ -152,21 +152,38 @@ export const setupFleetRoutes = (app: any, io: any) => {
   });
 
   // Add a driver
-  app.post('/api/drivers', authenticateToken, async (req: any, res: any) => {
+  app.post('/api/drivers', authenticateToken, requireAdmin, async (req: any, res: any) => {
     const doc = getDoc();
     if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
     try {
       const sheet = doc.sheetsByTitle['drivers'];
+      await sheet.loadHeaderRow();
+      if (!sheet.headerValues.includes('password')) {
+        if (sheet.columnCount < 7) {
+          await sheet.resize({ rowCount: sheet.rowCount, columnCount: 7 });
+        }
+        await sheet.setHeaderRow(['id', 'name', 'email', 'phone', 'assignedVehicleId', 'status', 'password']);
+      }
+
+      const email = (req.body.email || `${req.body.name.toLowerCase().replace(/\s+/g, '')}@example.com`).trim();
+      const existingRows = await getCachedRows('drivers');
+      if (existingRows.some(r => (r.get('email') || '').toLowerCase() === email.toLowerCase())) {
+        return res.status(400).json({ error: 'A driver with this email already exists' });
+      }
+
+      const password = (req.body.password || '').trim() || req.body.phone;
       const newDriver = {
         id: 'D' + Date.now().toString().slice(-6),
         name: req.body.name,
         phone: req.body.phone,
-        email: req.body.email || `${req.body.name.toLowerCase().replace(/\s+/g, '')}@example.com`,
-        status: req.body.status || 'Available'
+        email,
+        status: req.body.status || 'Available',
+        password
       };
       await sheet.addRow(newDriver);
       invalidateCache('drivers');
-      res.json(newDriver);
+      const { password: _pw, ...publicDriver } = newDriver;
+      res.json(publicDriver);
     } catch (error) {
       console.error(error);
       res.status(500).json({ error: 'Failed to add driver', details: error instanceof Error ? error.message : String(error) });
@@ -174,7 +191,7 @@ export const setupFleetRoutes = (app: any, io: any) => {
   });
 
   // Delete a driver
-  app.delete('/api/drivers/:id', authenticateToken, async (req: any, res: any) => {
+  app.delete('/api/drivers/:id', authenticateToken, requireAdmin, async (req: any, res: any) => {
     const doc = getDoc();
     if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
     try {

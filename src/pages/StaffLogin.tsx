@@ -146,6 +146,12 @@ export default function StaffLogin() {
                 {loading ? 'Signing in...' : 'Sign in as Staff'}
               </button>
             </div>
+
+            <div className="text-center pt-2">
+              <Link to="/driver" className="text-xs font-semibold text-indigo-600 hover:text-indigo-500 transition-colors">
+                Are you a driver? Open Driver Portal &rarr;
+              </Link>
+            </div>
           </form>
         </div>
       </div>

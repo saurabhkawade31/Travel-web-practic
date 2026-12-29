@@ -40,7 +40,20 @@ export async function initSheets() {
         let headerValues: string[] = [];
         if (title === 'Users' || title === 'Staff') {
           headerValues = ['id', 'name', 'email', 'phone', 'password', 'role', 'createdAt'];
-        } else if (title === 'Bookings') {
+        } else if (title === 'drivers') {
+        try {
+          await sheet.loadHeaderRow();
+          if (!sheet.headerValues.includes('password')) {
+            if (sheet.columnCount < 7) {
+              await sheet.resize({ rowCount: sheet.rowCount, columnCount: 7 });
+            }
+            await sheet.setHeaderRow(['id', 'name', 'email', 'phone', 'assignedVehicleId', 'status', 'password']);
+            console.log('Added password column to drivers headers');
+          }
+        } catch (e) {
+          console.error('Error updating drivers headers:', e);
+        }
+      } else if (title === 'Bookings') {
           headerValues = [
             'id', 'userId', 'userName', 'userEmail', 'fromLocation', 'toLocation', 'rideDate', 
             'rideType', 'numberOfPeople', 'rideStatus', 'paymentStatus', 'fareAmount', 'timestamp',
@@ -52,7 +65,7 @@ export async function initSheets() {
         } else if (title === 'vehicles') {
           headerValues = ['vehicleId', 'vehicleName', 'vehicleNumber', 'vehicleType', 'seatingCapacity', 'status', 'nextServiceDate'];
         } else if (title === 'drivers') {
-          headerValues = ['id', 'name', 'email', 'phone', 'assignedVehicleId', 'status'];
+          headerValues = ['id', 'name', 'email', 'phone', 'assignedVehicleId', 'status', 'password'];
         } else if (title === 'System Logs') {
           headerValues = ['id', 'timestamp', 'level', 'message', 'context'];
         }
@@ -67,6 +80,19 @@ export async function initSheets() {
   await sheet.setHeaderRow(headerValues);
 }
 
+      } else if (title === 'drivers') {
+        try {
+          await sheet.loadHeaderRow();
+          if (!sheet.headerValues.includes('password')) {
+            if (sheet.columnCount < 7) {
+              await sheet.resize({ rowCount: sheet.rowCount, columnCount: 7 });
+            }
+            await sheet.setHeaderRow(['id', 'name', 'email', 'phone', 'assignedVehicleId', 'status', 'password']);
+            console.log('Added password column to drivers headers');
+          }
+        } catch (e) {
+          console.error('Error updating drivers headers:', e);
+        }
       } else if (title === 'Bookings') {
         // Fix headers for Bookings if they are missing routeGeometry
         try {

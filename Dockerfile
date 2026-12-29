@@ -28,14 +28,20 @@ RUN npm ci
 
 COPY . .
 
-# Build frontend (dist/) and bundle TypeScript server to ESM (dist-server/server.mjs)
+# Build frontend (dist/) and bundle TypeScript server + seed script to ESM
 RUN npm run build && \
     ./node_modules/.bin/esbuild server.ts \
       --bundle \
       --platform=node \
       --format=esm \
       --packages=external \
-      --outfile=dist-server/server.mjs
+      --outfile=dist-server/server.mjs && \
+    ./node_modules/.bin/esbuild server/seedDummyData.ts \
+      --bundle \
+      --platform=node \
+      --format=esm \
+      --packages=external \
+      --outfile=dist-server/seed.mjs
 
 # ==========================================
 # Stage 3: Hardened Production Runner

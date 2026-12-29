@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "NODE_ENV=production npx tsx server.ts",
+    "seed": "tsx server/seedDummyData.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist",

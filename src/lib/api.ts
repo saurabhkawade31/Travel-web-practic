@@ -153,7 +153,7 @@ export const api = {
     return res.json();
   },
 
-  async addDriver(data: { name: string; phone: string; email: string }) {
+  async addDriver(data: { name: string; phone: string; email: string; password?: string }) {
     const res = await fetch(`${API_URL}/drivers`, {
       method: 'POST',
       headers: getAuthHeaders(),

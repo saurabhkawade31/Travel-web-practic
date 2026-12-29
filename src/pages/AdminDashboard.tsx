@@ -1,24 +1,53 @@
 import { logger } from '../lib/logger';
 import React, { useState, useEffect } from 'react';
-import Navbar from '../components/Navbar';
 import ProfileSection from '../components/ProfileSection';
 import { api, socket } from '../lib/api';
 import { validateEmail, validateName, validatePhone, validateVehicleNumber, parseRideDate, safeFormatDate } from '../lib/validation';
 import { format } from 'date-fns';
-import { Download, TrendingUp, RefreshCw, ChevronDown, Car, List, DollarSign, User } from 'lucide-react';
+import {
+  Download,
+  TrendingUp,
+  RefreshCw,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Car,
+  List,
+  DollarSign,
+  User,
+  Home,
+  Calendar,
+  Bell,
+  Menu,
+  X,
+  LogOut,
+  Plane,
+  CheckCircle,
+  Clock,
+  XCircle,
+  Hourglass,
+  MapPin,
+  Eye,
+  Phone,
+  Mail,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 export default function AdminDashboard() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState<any[]>([]);
   const [revenueData, setRevenueData] = useState<any[]>([]);
   const [vehicles, setVehicles] = useState<any[]>([]);
   const [drivers, setDrivers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedBookingId, setExpandedBookingId] = useState<string | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [viewBooking, setViewBooking] = useState<any | null>(null);
   
   const [searchParams, setSearchParams] = useSearchParams();
   const mainTabParam = searchParams.get('tab') as 'Bookings' | 'Fleet' | 'Revenue' | 'Profile' | null;
@@ -310,145 +339,342 @@ export default function AdminDashboard() {
     ? bookings 
     : bookings.filter(b => b.rideStatus === activeTab);
 
+  const pageSize = 8;
+  const totalPages = Math.max(1, Math.ceil(filteredBookings.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedBookings = filteredBookings.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const handleTabSelect = (tab: string) => {
+    setActiveTab(tab);
+    setCurrentPage(1);
+  };
+
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
+
+  const sidebarItems = [
+    { id: 'Dashboard', label: 'Dashboard', icon: Home, active: mainTab === 'Bookings' && activeTab === 'All' },
+    { id: 'Bookings', label: 'Bookings', icon: Calendar, active: mainTab === 'Bookings' && activeTab !== 'All' },
+    { id: 'Fleet', label: 'Fleet Management', icon: Car, active: mainTab === 'Fleet' },
+    { id: 'Revenue', label: 'Revenue', icon: TrendingUp, active: mainTab === 'Revenue' },
+    { id: 'Profile', label: 'Profile', icon: User, active: mainTab === 'Profile' },
+  ];
+
+  const statCards = [
+    { label: 'Total', value: totalRides, filter: 'All', icon: Car, iconBg: 'bg-blue-100 text-blue-600', valueColor: 'text-blue-900', waveColor: 'text-blue-500/15' },
+    { label: 'Completed', value: completedRides, filter: 'Completed', icon: CheckCircle, iconBg: 'bg-emerald-100 text-emerald-600', valueColor: 'text-emerald-700', waveColor: 'text-emerald-500/15' },
+    { label: 'Ongoing', value: ongoingRides, filter: 'Ongoing', icon: Clock, iconBg: 'bg-amber-100 text-amber-600', valueColor: 'text-amber-700', waveColor: 'text-amber-500/15' },
+    { label: 'Cancelled', value: cancelledRides, filter: 'Cancelled', icon: XCircle, iconBg: 'bg-red-100 text-red-600', valueColor: 'text-red-700', waveColor: 'text-red-500/15' },
+    { label: 'Pending', value: pendingRides, filter: 'Pending', icon: Hourglass, iconBg: 'bg-indigo-100 text-indigo-600', valueColor: 'text-indigo-700', waveColor: 'text-indigo-500/15' },
+    { label: 'Confirmed', value: confirmedRides, filter: 'Confirmed', icon: CheckCircle, iconBg: 'bg-teal-100 text-teal-600', valueColor: 'text-teal-700', waveColor: 'text-teal-500/15' },
+  ];
+
   return (
     <>
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -20 }}
-        className="min-h-screen bg-gray-50 transition-colors duration-300 pb-20 md:pb-0"
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="min-h-screen flex bg-[#EFF6FF] text-slate-900 relative overflow-x-hidden"
       >
-      <Navbar />
-      
-      <div className="max-w-7xl mx-auto py-6 sm:px-6 lg:px-8">
-        <div className="px-4 py-6 sm:px-0">
-          <div className="flex flex-col gap-6 mb-8">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-              <div className="flex items-center gap-4">
-                <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Welcome, {user?.name || 'Admin'}</h1>
+        {/* Left Navy/Blue Sidebar (Desktop) */}
+        <aside className="hidden lg:flex w-64 shrink-0 flex-col bg-gradient-to-b from-[#0C2157] via-[#133380] to-[#0A1A44] text-white relative z-30 shadow-2xl shadow-blue-950/30">
+          <div className="px-6 pt-7 pb-6 flex items-center gap-3 border-b border-white/10">
+            <div className="w-11 h-11 rounded-full bg-white/15 border border-white/25 flex items-center justify-center shadow-inner">
+              <Plane className="w-5 h-5 text-sky-300 -rotate-12" />
+            </div>
+            <div className="leading-tight">
+              <span className="block text-xl font-extrabold tracking-tight text-white">YuvRaj</span>
+              <span className="block text-[11px] text-blue-200/80 font-medium">Tour &amp; Travelers</span>
+            </div>
+          </div>
+
+          <nav className="flex-1 px-4 py-6 space-y-1.5">
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (item.id === 'Dashboard') {
+                      setMainTab('Bookings');
+                      handleTabSelect('All');
+                    } else if (item.id === 'Bookings') {
+                      setMainTab('Bookings');
+                    } else {
+                      setMainTab(item.id as 'Fleet' | 'Revenue' | 'Profile');
+                    }
+                  }}
+                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                    item.active
+                      ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-lg shadow-blue-950/40'
+                      : 'text-blue-100/80 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 flex-shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="p-4 border-t border-white/10">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-blue-100/80 hover:bg-red-500/20 hover:text-white transition-all cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Mobile Slide-over Sidebar Drawer */}
+        <AnimatePresence>
+          {isSidebarOpen && (
+            <div className="lg:hidden fixed inset-0 z-50 flex">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => setIsSidebarOpen(false)}
+                className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm"
+              />
+              <motion.aside
+                initial={{ x: -260 }}
+                animate={{ x: 0 }}
+                exit={{ x: -260 }}
+                transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+                className="relative z-10 w-64 flex flex-col bg-gradient-to-b from-[#0C2157] via-[#133380] to-[#0A1A44] text-white h-full shadow-2xl"
+              >
+                <div className="px-5 pt-6 pb-5 flex items-center justify-between border-b border-white/10">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center">
+                      <Plane className="w-5 h-5 text-sky-300 -rotate-12" />
+                    </div>
+                    <div className="leading-tight">
+                      <span className="block text-lg font-extrabold">YuvRaj</span>
+                      <span className="block text-[10px] text-blue-200/80">Tour &amp; Travelers</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsSidebarOpen(false)}
+                    className="p-1.5 rounded-lg hover:bg-white/10 text-blue-100"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <nav className="flex-1 px-4 py-5 space-y-1.5">
+                  {sidebarItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setIsSidebarOpen(false);
+                          if (item.id === 'Dashboard') {
+                            setMainTab('Bookings');
+                            handleTabSelect('All');
+                          } else if (item.id === 'Bookings') {
+                            setMainTab('Bookings');
+                          } else {
+                            setMainTab(item.id as 'Fleet' | 'Revenue' | 'Profile');
+                          }
+                        }}
+                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold transition-all ${
+                          item.active
+                            ? 'bg-gradient-to-r from-blue-500 to-blue-600 text-white shadow-lg'
+                            : 'text-blue-100/80 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <div className="p-4 border-t border-white/10">
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-semibold text-blue-100 hover:bg-red-500/20"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              </motion.aside>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col min-w-0 relative">
+          {/* Top White Bar */}
+          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between shadow-sm">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setIsSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors"
+                aria-label="Open menu"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <span className="lg:hidden font-extrabold text-slate-900 text-base">YuvRaj Admin</span>
+              <span className="hidden lg:inline-flex items-center gap-2 text-xs font-semibold text-slate-500 bg-blue-50/80 px-3 py-1.5 rounded-full border border-blue-100">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                Live Operations Console
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3 sm:gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setMainTab('Bookings');
+                  handleTabSelect('Pending');
+                }}
+                title={`${pendingRides} Pending Ride(s)`}
+                className="relative p-2 rounded-xl text-slate-600 hover:bg-blue-50 hover:text-blue-600 transition-colors cursor-pointer"
+              >
+                <Bell className="w-5 h-5" />
+                {pendingRides > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                    {pendingRides}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMainTab('Profile')}
+                className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl hover:bg-blue-50/80 transition-colors cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow-sm">
+                  {(user?.name || 'SA').split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()}
+                </div>
+                <span className="hidden sm:inline text-sm font-bold text-slate-800">
+                  {user?.name || 'System Admin'}
+                </span>
+                <ChevronDown className="w-4 h-4 text-slate-400" />
+              </button>
+            </div>
+          </header>
+
+          <div className="flex-1 px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-24 relative z-10 max-w-[1380px] w-full mx-auto">
+            {/* Greeting + Action Buttons */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                  Welcome, {user?.name || 'System Admin'}
+                </h1>
+                <p className="text-sm text-slate-500 mt-0.5 font-medium">
+                  Here&apos;s what&apos;s happening with your service today.
+                </p>
               </div>
-              <div className="flex flex-col sm:flex-row flex-wrap gap-3 w-full md:w-auto">
+              <div className="flex flex-wrap gap-3 w-full md:w-auto">
                 <button
                   onClick={handleGlobalRefresh}
-                  className="w-full md:w-auto inline-flex items-center justify-center px-5 py-2.5 border border-gray-200 rounded-xl shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none transition-colors whitespace-nowrap"
+                  className="flex-1 md:flex-none inline-flex items-center justify-center px-4 py-2.5 border border-slate-200 rounded-xl shadow-sm text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none transition-all whitespace-nowrap cursor-pointer"
                 >
-                  <RefreshCw className={`-ml-1 mr-2 h-4 w-4 ${loading ? 'animate-spin text-indigo-500' : 'text-gray-400'}`} aria-hidden="true" />
+                  <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin text-blue-600' : 'text-slate-400'}`} aria-hidden="true" />
                   Refresh Data
                 </button>
                 <button
                   onClick={handleDownloadReport}
-                  className="w-full md:w-auto inline-flex items-center justify-center px-5 py-2.5 border border-transparent rounded-xl shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none transition-colors whitespace-nowrap"
+                  className="flex-1 md:flex-none inline-flex items-center justify-center px-5 py-2.5 rounded-xl shadow-md shadow-blue-600/25 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 focus:outline-none transition-all whitespace-nowrap cursor-pointer"
                 >
-                  <Download className="-ml-1 mr-2 h-4 w-4" aria-hidden="true" />
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
                   Download Monthly Report
                 </button>
               </div>
             </div>
 
-            <div className="flex overflow-x-auto sm:flex-nowrap bg-white rounded-xl shadow-sm border border-gray-100 w-full md:w-fit p-1 gap-1 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-              {[
-                { id: 'Bookings', label: 'Bookings' },
-                { id: 'Fleet', label: 'Fleet Management' },
-                { id: 'Revenue', label: 'Revenue' },
-                { id: 'Profile', label: 'Profile' }
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setMainTab(tab.id as any)}
-                  className={`relative flex-none px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap z-10 ${
-                    mainTab === tab.id
-                      ? 'text-white'
-                      : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-                  }`}
-                >
-                  {mainTab === tab.id && (
-                    <motion.div
-                      layoutId="adminMainTab"
-                      className="absolute inset-0 bg-indigo-500 rounded-lg z-[-1] shadow-[0_0_15px_rgba(99,102,241,0.4)]"
-                      initial={false}
-                      transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-          
-          {mainTab === 'Bookings' && (
-            <>
-              {/* Stats Layout */}
-              <div className="flex overflow-x-auto pb-4 -mb-4 lg:grid lg:grid-cols-6 gap-4 sm:gap-5 mb-8 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
-            <div className="bg-white overflow-hidden shadow-sm border border-gray-100 rounded-xl min-w-[140px] flex-shrink-0 lg:flex-shrink">
-              <div className="px-4 py-5 sm:p-6">
-                <dt className="text-sm font-medium text-gray-500 truncate">Total</dt>
-                <dd className="mt-1 text-2xl sm:text-3xl font-bold text-gray-900 tracking-tight">{totalRides}</dd>
-              </div>
-            </div>
-            <div className="bg-white overflow-hidden shadow-sm border border-emerald-100 rounded-xl min-w-[140px] flex-shrink-0 lg:flex-shrink">
-              <div className="px-4 py-5 sm:p-6">
-                <dt className="text-sm font-medium text-gray-500 truncate">Completed</dt>
-                <dd className="mt-1 text-2xl sm:text-3xl font-bold text-emerald-600 tracking-tight">{completedRides}</dd>
-              </div>
-            </div>
-            <div className="bg-white overflow-hidden shadow-sm border border-blue-100 rounded-xl min-w-[140px] flex-shrink-0 lg:flex-shrink">
-              <div className="px-4 py-5 sm:p-6">
-                <dt className="text-sm font-medium text-gray-500 truncate">Ongoing</dt>
-                <dd className="mt-1 text-2xl sm:text-3xl font-bold text-blue-600 tracking-tight">{ongoingRides}</dd>
-              </div>
-            </div>
-            <div className="bg-white overflow-hidden shadow-sm border border-red-100 rounded-xl min-w-[140px] flex-shrink-0 lg:flex-shrink">
-              <div className="px-4 py-5 sm:p-6">
-                <dt className="text-sm font-medium text-gray-500 truncate">Cancelled</dt>
-                <dd className="mt-1 text-2xl sm:text-3xl font-bold text-red-600 tracking-tight">{cancelledRides}</dd>
-              </div>
-            </div>
-            <div className="bg-white overflow-hidden shadow-sm border border-amber-100 rounded-xl min-w-[140px] flex-shrink-0 lg:flex-shrink">
-              <div className="px-4 py-5 sm:p-6">
-                <dt className="text-sm font-medium text-gray-500 truncate">Pending</dt>
-                <dd className="mt-1 text-2xl sm:text-3xl font-bold text-amber-500 tracking-tight">{pendingRides}</dd>
-              </div>
-            </div>
-            <div className="bg-white overflow-hidden shadow-sm border border-indigo-100 rounded-xl min-w-[140px] flex-shrink-0 lg:flex-shrink">
-              <div className="px-4 py-5 sm:p-6">
-                <dt className="text-sm font-medium text-gray-500 truncate">Confirmed</dt>
-                <dd className="mt-1 text-2xl sm:text-3xl font-bold text-indigo-600 tracking-tight">{confirmedRides}</dd>
-              </div>
-            </div>
-          </div>
+            {mainTab === 'Bookings' && (
+              <>
+                {/* 6 Colorful Stat Cards */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+                  {statCards.map((card) => {
+                    const Icon = card.icon;
+                    const isCardActive = activeTab === card.filter;
+                    return (
+                      <button
+                        key={card.label}
+                        type="button"
+                        onClick={() => handleTabSelect(card.filter)}
+                        className={`relative overflow-hidden text-left bg-white rounded-2xl p-4 sm:p-5 border transition-all cursor-pointer shadow-sm hover:shadow-md ${
+                          isCardActive ? 'border-blue-400 ring-2 ring-blue-500/20' : 'border-slate-100'
+                        }`}
+                      >
+                        <div className={`w-9 h-9 rounded-full ${card.iconBg} flex items-center justify-center mb-3`}>
+                          <Icon className="w-4 h-4" />
+                        </div>
+                        <p className="text-xs font-semibold text-slate-500">{card.label}</p>
+                        <p className={`text-2xl sm:text-3xl font-extrabold tracking-tight mt-0.5 ${card.valueColor}`}>
+                          {card.value}
+                        </p>
+                        <svg
+                          viewBox="0 0 200 40"
+                          preserveAspectRatio="none"
+                          className={`absolute inset-x-0 bottom-0 w-full h-5 pointer-events-none ${card.waveColor}`}
+                        >
+                          <path fill="currentColor" d="M0,25 C50,5 120,38 200,14 L200,40 L0,40 Z" />
+                        </svg>
+                      </button>
+                    );
+                  })}
+                </div>
 
-          {/* All Bookings List */}
-          <div className="bg-white shadow overflow-hidden sm:rounded-lg">
-            <div className="px-4 py-5 sm:px-6">
-              <h3 className="text-lg leading-6 font-medium text-gray-900">All Bookings</h3>
-            </div>
-            
-            {/* Tabs */}
-            <div className="border-b border-gray-200">
-              <nav className="-mb-px flex px-4 space-x-8 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" aria-label="Tabs">
-                {['All', 'Pending', 'Confirmed', 'Assigned', 'Ongoing', 'Completed', 'Cancelled'].map((tab) => (
-                  <button
-                    key={tab}
-                    onClick={() => setActiveTab(tab)}
-                    className={`
-                      whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm
-                      ${activeTab === tab 
-                        ? 'border-indigo-500 text-indigo-600' 
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}
-                    `}
-                  >
-                    {tab} Rides
-                    <span className={`ml-2 py-0.5 px-2.5 rounded-full text-xs font-medium ${
-                      activeTab === tab ? 'bg-indigo-100 text-indigo-600' : 'bg-gray-100 text-gray-900'
-                    }`}>
-                      {tab === 'All' ? bookings.length : bookings.filter(b => b.rideStatus === tab).length}
+                {/* All Bookings Card */}
+                <div className="bg-white/95 backdrop-blur-xl shadow-xl shadow-blue-950/5 border border-white rounded-3xl overflow-hidden">
+                  <div className="px-5 py-4 sm:px-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                        <Calendar className="w-4 h-4" />
+                      </div>
+                      <h3 className="text-lg font-extrabold text-slate-900">All Bookings</h3>
+                    </div>
+                    <span className="text-xs font-semibold text-slate-400">
+                      {filteredBookings.length} booking{filteredBookings.length === 1 ? '' : 's'}
                     </span>
-                  </button>
-                ))}
-              </nav>
-            </div>
+                  </div>
 
-            <div className="border-t border-gray-200 bg-gray-50 md:bg-white">
+                  {/* Pill Filter Tabs */}
+                  <div className="px-4 sm:px-6 py-3 border-b border-slate-100 bg-slate-50/50 flex gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" aria-label="Tabs">
+                    {['All', 'Pending', 'Confirmed', 'Assigned', 'Ongoing', 'Completed', 'Cancelled'].map((tab) => {
+                      const count = tab === 'All' ? bookings.length : bookings.filter(b => b.rideStatus === tab).length;
+                      const isSelected = activeTab === tab;
+                      return (
+                        <button
+                          key={tab}
+                          onClick={() => handleTabSelect(tab)}
+                          className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                            isSelected
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200 shadow-sm'
+                              : 'bg-white text-slate-600 border border-slate-200/70 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span>{tab} Rides</span>
+                          <span className={`py-0.5 px-2 rounded-full text-[11px] font-bold ${
+                            isSelected ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'
+                          }`}>
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="bg-slate-50/40 md:bg-white">
               {loading ? (
                 <div className="p-6 space-y-4">
                   {[1, 2, 3].map(i => (
@@ -696,61 +922,72 @@ export default function AdminDashboard() {
                     <table className="min-w-full divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th scope="col" className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
                           Customer
                         </th>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th scope="col" className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
                           Route
                         </th>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th scope="col" className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
                           Date
                         </th>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th scope="col" className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
                           Status
                         </th>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                        <th scope="col" className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
                           Payment
                         </th>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Fare
-                        </th>
-                        <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Driver & Vehicle
+                        <th scope="col" className="px-5 py-3 text-left text-xs font-bold text-slate-500 uppercase tracking-wider">
+                          Actions
                         </th>
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredBookings.map((booking) => (
+                      {paginatedBookings.map((booking) => (
                         <React.Fragment key={booking.id}>
-                        <tr className="hover:bg-gray-50">
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {booking.userName}
+                        <tr className="hover:bg-blue-50/35 transition-colors">
+                          <td className="px-5 py-4 whitespace-nowrap text-sm font-semibold text-slate-900">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold flex-shrink-0">
+                                {(booking.userName || 'U').split(' ').map((n: string) => n[0]).join('').substring(0, 2).toUpperCase()}
+                              </div>
+                              <span className="truncate max-w-[140px]">{booking.userName}</span>
+                            </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {booking.tripType === 'Car Renting'
-                              ? `Car Rental: ${booking.numberOfDays} days, ${booking.numberOfCars} cars`
-                              : booking.tripType === 'Tour' 
-                              ? `${booking.fromLocation} \u2192 ${Array.isArray(booking.destinations) ? booking.destinations.join(', ') : booking.destinations}`
-                              : `${booking.fromLocation} \u2192 ${booking.toLocation}`}
-                            {booking.tripType === 'Tour' && <div className="text-xs text-indigo-600 mt-1">{booking.numberOfCars} Vehicle(s)</div>}
+                          <td className="px-5 py-4 text-sm text-slate-600 max-w-[260px]">
+                            <div className="flex items-start gap-1.5 font-medium text-slate-800">
+                              <MapPin className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">
+                                {booking.tripType === 'Car Renting'
+                                  ? `Car Rental: ${booking.numberOfDays} days, ${booking.numberOfCars} cars`
+                                  : booking.tripType === 'Tour'
+                                  ? `${booking.fromLocation} \u2192 ${Array.isArray(booking.destinations) ? booking.destinations.join(', ') : booking.destinations}`
+                                  : `${booking.fromLocation} \u2192 ${booking.toLocation}`}
+                              </span>
+                            </div>
+                            {booking.tripType === 'Tour' && <div className="text-xs text-blue-600 mt-1">{booking.numberOfCars} Vehicle(s)</div>}
                             {booking.tripType === 'Wedding' && booking.weddingDetails && (
                               <div className="text-xs text-pink-600 mt-1">
                                 💍 {booking.weddingDetails.vehiclesRequired} Vehicle(s)
                               </div>
                             )}
-                            <div className="flex items-center gap-1.5 mt-1.5 text-xs text-gray-600">
-                              <Car className="w-3.5 h-3.5 text-gray-400" />
+                            <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-400">
+                              <Car className="w-3.5 h-3.5" />
                               {booking.suggestedVehicle || 'Sedan'} {booking.isAC === 'Yes' ? '(AC)' : ''}
                             </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {safeFormatDate(booking.rideDate, 'PPp')}
+                          <td className="px-5 py-4 whitespace-nowrap text-xs text-slate-600">
+                            <div className="flex items-center gap-1.5 font-medium text-slate-800">
+                              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                              <span>{safeFormatDate(booking.rideDate, 'MMM d, yyyy')}</span>
+                            </div>
+                            <span className="text-slate-400 ml-5">{safeFormatDate(booking.rideDate, 'h:mm a')}</span>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
+                          <td className="px-5 py-4 whitespace-nowrap">
                             <select
                               value={booking.rideStatus}
                               onChange={(e) => handleUpdateStatus(booking.id, 'rideStatus', e.target.value)}
-                              className={`mt-1 block w-full min-w-[130px] pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md ${getStatusColor(booking.rideStatus, booking.refundStatus)}`}
+                              className={`block w-full min-w-[125px] pl-3 pr-8 py-1.5 text-xs font-bold border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 rounded-xl ${getStatusColor(booking.rideStatus, booking.refundStatus)}`}
                               disabled={!['Pending', 'Confirmed'].includes(booking.rideStatus)}
                             >
                               <option className="bg-white text-gray-900" value="Pending">Pending</option>
@@ -762,88 +999,47 @@ export default function AdminDashboard() {
                               )}
                             </select>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <select
-                              value={booking.paymentStatus}
-                              onChange={(e) => handleUpdateStatus(booking.id, 'paymentStatus', e.target.value)}
-                              className={`mt-1 block w-full min-w-[130px] pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md ${getPaymentColor(booking.paymentStatus)}`}
-                              disabled={booking.rideStatus === 'Completed' && booking.paymentStatus === 'Paid'}
-                            >
-                              <option className="bg-white text-gray-900" value="Not Paid">Not Paid</option>
-                              <option className="bg-white text-gray-900" value="Paid">Paid</option>
-                            </select>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            <div className="flex flex-col">
-                              <span>₹{parseFloat(booking.fareAmount).toFixed(2)}</span>
-                              {booking.isAC === 'Yes' && <span className="text-xs text-blue-600 font-medium">AC Vehicle</span>}
+                          <td className="px-5 py-4 whitespace-nowrap">
+                            <div className="flex flex-col gap-1">
+                              <span className="text-sm font-bold text-slate-900">
+                                ₹{parseFloat(booking.fareAmount || '0').toFixed(0)}
+                              </span>
+                              <select
+                                value={booking.paymentStatus}
+                                onChange={(e) => handleUpdateStatus(booking.id, 'paymentStatus', e.target.value)}
+                                className={`block w-28 pl-2.5 pr-6 py-1 text-[11px] font-bold border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 rounded-lg ${getPaymentColor(booking.paymentStatus)}`}
+                                disabled={booking.rideStatus === 'Completed' && booking.paymentStatus === 'Paid'}
+                              >
+                                <option className="bg-white text-gray-900" value="Not Paid">Not Paid</option>
+                                <option className="bg-white text-gray-900" value="Paid">Paid</option>
+                              </select>
                             </div>
                           </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {booking.assignments && booking.assignments.length > 0 ? (
-                              <div className="flex flex-col space-y-2">
-                                {booking.assignments.map((assignment: any, idx: number) => (
-                                  <div key={idx} className="flex flex-col border-b border-gray-100 pb-1 last:border-0 last:pb-0">
-                                    {booking.assignments.length > 1 && <span className="text-[10px] text-gray-400 font-medium">Vehicle {idx + 1}</span>}
-                                    {assignment.driverDetails ? (
-                                      <span className="text-xs font-medium text-gray-900">{assignment.driverDetails.name}</span>
-                                    ) : assignment.driverEmail ? (
-                                      <span className="text-xs font-medium text-gray-900">{assignment.driverEmail}</span>
-                                    ) : null}
-                                    {assignment.vehicleDetails ? (
-                                      <span className="text-xs text-gray-500">{assignment.vehicleDetails.name} ({assignment.vehicleDetails.number})</span>
-                                    ) : assignment.vehicleId ? (
-                                      <span className="text-xs text-gray-500">{assignment.vehicleId}</span>
-                                    ) : null}
-                                  </div>
-                                ))}
-                                {!['Completed', 'Cancelled'].includes(booking.rideStatus) && (
-                                  <button
-                                    onClick={() => openAssignModal(booking)}
-                                    className="mt-1 text-xs text-indigo-600 hover:text-indigo-900 font-medium text-left"
-                                  >
-                                    Change Assignment
-                                  </button>
-                                )}
-                              </div>
-                            ) : booking.assignedDriverEmail || booking.assignedVehicleId ? (
-                              <div className="flex flex-col space-y-1">
-                                {booking.driverDetails ? (
-                                  <span className="text-xs font-medium text-gray-900">{booking.driverDetails.name}</span>
-                                ) : booking.assignedDriverEmail ? (
-                                  <span className="text-xs font-medium text-gray-900">{booking.assignedDriverEmail}</span>
-                                ) : null}
-                                {booking.vehicleDetails ? (
-                                  <span className="text-xs text-gray-500">{booking.vehicleDetails.name} ({booking.vehicleDetails.number})</span>
-                                ) : booking.assignedVehicleId ? (
-                                  <span className="text-xs text-gray-500">{booking.assignedVehicleId}</span>
-                                ) : null}
-                                {!['Completed', 'Cancelled'].includes(booking.rideStatus) && (
-                                  <button
-                                    onClick={() => openAssignModal(booking)}
-                                    className="mt-1 text-xs text-indigo-600 hover:text-indigo-900 font-medium text-left"
-                                  >
-                                    Change Driver
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              !['Completed', 'Cancelled'].includes(booking.rideStatus) ? (
+                          <td className="px-5 py-4 whitespace-nowrap text-sm text-slate-500">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setViewBooking(booking)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/70 transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                View
+                              </button>
+                              {!['Completed', 'Cancelled'].includes(booking.rideStatus) && (
                                 <button
+                                  type="button"
                                   onClick={() => openAssignModal(booking)}
-                                  className="inline-flex items-center px-2.5 py-1.5 border border-transparent text-xs font-medium rounded text-indigo-700 bg-indigo-100 hover:bg-indigo-200 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                                  className="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
                                 >
-                                  Assign Details
+                                  {booking.assignments?.length || booking.assignedDriverEmail || booking.assignedVehicleId ? 'Reassign' : 'Assign'}
                                 </button>
-                              ) : (
-                                <span className="text-gray-400">Unassigned</span>
-                              )
-                            )}
+                              )}
+                            </div>
                           </td>
                         </tr>
                         {booking.rideStatus === 'Cancelled' && (
                           <tr key={`${booking.id}-refund`} className="bg-red-50">
-                            <td colSpan={7} className="px-6 py-3 border-t border-red-100">
+                            <td colSpan={6} className="px-6 py-3 border-t border-red-100">
                               <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-4">
                                   <h4 className="text-xs font-bold text-red-800 uppercase">Refund Details</h4>
@@ -876,6 +1072,47 @@ export default function AdminDashboard() {
                   </tbody>
                 </table>
               </div>
+
+                  {/* Pagination Footer */}
+                  {filteredBookings.length > 0 && (
+                    <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+                      <span>
+                        Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, filteredBookings.length)} of {filteredBookings.length} bookings
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={safePage <= 1}
+                          onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                          <button
+                            key={page}
+                            type="button"
+                            onClick={() => setCurrentPage(page)}
+                            className={`w-7 h-7 rounded-lg font-bold transition-colors cursor-pointer ${
+                              page === safePage
+                                ? 'bg-blue-600 text-white shadow-sm'
+                                : 'text-slate-600 hover:bg-slate-100'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={safePage >= totalPages}
+                          onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -903,6 +1140,7 @@ export default function AdminDashboard() {
                       const name = formData.get('name') as string;
                       const phone = formData.get('phone') as string;
                       const email = formData.get('email') as string;
+                      const password = (formData.get('password') as string || '').trim();
 
                       const nameError = validateName(name);
                       if (nameError) {
@@ -916,18 +1154,25 @@ export default function AdminDashboard() {
                         return;
                       }
 
-                      const emailError = validateEmail(email, false);
-                      if (emailError) {
-                        toast.error(emailError);
+                      if (email && email.trim()) {
+                        const emailError = validateEmail(email.trim(), false);
+                        if (emailError) {
+                          toast.error(emailError);
+                          return;
+                        }
+                      }
+
+                      if (password && password.length < 6) {
+                        toast.error('Driver password must be at least 6 characters');
                         return;
                       }
 
                       setAddingDriver(true);
                       try {
-                        await api.addDriver({ name, phone, email });
+                        const created = await api.addDriver({ name, phone, email, password: password || undefined });
                         form.reset();
                         await fetchFleetData();
-                        toast.success('Driver added successfully!');
+                        toast.success(`Driver added! Portal login: ${created.email}`);
                       } catch (err: any) {
                         toast.error(`Failed to add driver: ${err.message || 'Unknown error'}`);
                       } finally {
@@ -959,6 +1204,16 @@ export default function AdminDashboard() {
                           className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" 
                         />
                       </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700">Driver Portal Password (Optional)</label>
+                        <input
+                          type="password"
+                          name="password"
+                          minLength={6}
+                          placeholder="Default: Driver phone number if blank"
+                          className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
+                        />
+                      </div>
                       <button type="submit" disabled={addingDriver} className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50">
                         {addingDriver ? 'Adding...' : 'Add Driver'}
                       </button>
@@ -973,7 +1228,10 @@ export default function AdminDashboard() {
                         {drivers.map((driver) => (
                           <li key={driver.id} className="px-4 py-4 sm:px-6">
                             <div className="flex items-center justify-between">
-                              <p className="text-sm font-medium text-indigo-600 truncate">{driver.name}</p>
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium text-indigo-600 truncate">{driver.name}</p>
+                                <p className="text-xs text-gray-500 truncate">{driver.email} &middot; {driver.phone}</p>
+                              </div>
                               <div className="ml-2 flex-shrink-0 flex items-center space-x-2">
                                 <p className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${driver.status === 'Available' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
                                   {driver.status}
@@ -1307,13 +1565,133 @@ export default function AdminDashboard() {
             <ProfileSection />
           )}
         </div>
+
+        {/* Bottom Landmarks Watermark & "Travel Beyond Limits..." */}
+        <div className="pointer-events-none hidden sm:flex items-end justify-between px-8 pb-4 pt-2 mt-auto relative z-0 opacity-75">
+          <svg viewBox="0 0 800 70" className="w-2/3 h-14 text-blue-500/20" preserveAspectRatio="xMinYMax meet">
+            <path
+              fill="currentColor"
+              d="M0,70 L0,45 L25,45 L35,28 L45,45 L70,45 L70,30 L90,18 L110,30 L110,48 L145,48 L155,15 L165,48 L195,48 L195,35 L230,35 L230,52 L270,52 L280,22 L290,52 L330,52 L345,30 L360,52 L420,52 L430,10 L440,52 L500,52 L515,32 L530,52 L600,52 L610,38 L640,38 L650,55 L800,55 L800,70 Z"
+            />
+          </svg>
+          <p className="text-lg font-extrabold italic text-blue-800/75 tracking-tight whitespace-nowrap border-b-2 border-blue-500/40 pb-0.5">
+            Travel Beyond Limits...
+          </p>
+        </div>
       </div>
+
+      {/* View Booking Details Modal */}
+      {viewBooking && (
+        <div className="fixed z-50 inset-0 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">Booking Details</h3>
+                <p className="text-xs text-slate-400">#{viewBooking.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewBooking(null)}
+                className="p-2 rounded-xl hover:bg-slate-100 text-slate-500"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="py-4 space-y-3 text-sm">
+              <div className="flex justify-between gap-4">
+                <span className="text-slate-500">Customer</span>
+                <span className="font-bold text-slate-900 text-right">{viewBooking.userName}</span>
+              </div>
+              {viewBooking.userPhone && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500">Phone</span>
+                  <a href={`tel:${viewBooking.userPhone}`} className="font-semibold text-blue-600 flex items-center gap-1">
+                    <Phone className="w-3.5 h-3.5" /> {viewBooking.userPhone}
+                  </a>
+                </div>
+              )}
+              {viewBooking.userEmail && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-slate-500">Email</span>
+                  <span className="font-medium text-slate-700 flex items-center gap-1">
+                    <Mail className="w-3.5 h-3.5 text-slate-400" /> {viewBooking.userEmail}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 pt-2 border-t border-slate-100">
+                <span className="text-slate-500">Route</span>
+                <span className="font-semibold text-slate-900 text-right max-w-[260px]">
+                  {viewBooking.tripType === 'Car Renting'
+                    ? `Car Rental: ${viewBooking.numberOfDays} days, ${viewBooking.numberOfCars} cars`
+                    : viewBooking.tripType === 'Tour'
+                    ? `${viewBooking.fromLocation} \u2192 ${Array.isArray(viewBooking.destinations) ? viewBooking.destinations.join(', ') : viewBooking.destinations}`
+                    : `${viewBooking.fromLocation} \u2192 ${viewBooking.toLocation}`}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-slate-500">Departure</span>
+                <span className="font-semibold text-slate-900">{safeFormatDate(viewBooking.rideDate, 'PPp')}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-slate-500">Vehicle</span>
+                <span className="font-semibold text-slate-900">
+                  {viewBooking.suggestedVehicle || 'Sedan'} ({viewBooking.isAC === 'Yes' ? 'AC' : 'Non-AC'})
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-slate-500">Fare</span>
+                <span className="font-extrabold text-blue-600">₹{parseFloat(viewBooking.fareAmount || '0').toFixed(2)}</span>
+              </div>
+              {(viewBooking.driverDetails || viewBooking.assignedDriverEmail || viewBooking.assignments?.length > 0) && (
+                <div className="pt-2 border-t border-slate-100">
+                  <span className="text-xs font-bold uppercase text-slate-400 block mb-1">Assigned Driver &amp; Vehicle</span>
+                  {viewBooking.assignments?.length > 0 ? (
+                    viewBooking.assignments.map((a: any, i: number) => (
+                      <p key={i} className="text-xs font-semibold text-slate-800">
+                        {a.driverDetails?.name || a.driverEmail || 'Driver'} &middot; {a.vehicleDetails ? `${a.vehicleDetails.name} (${a.vehicleDetails.number})` : a.vehicleId || ''}
+                      </p>
+                    ))
+                  ) : (
+                    <p className="text-xs font-semibold text-slate-800">
+                      {viewBooking.driverDetails?.name || viewBooking.assignedDriverEmail} {viewBooking.vehicleDetails ? `• ${viewBooking.vehicleDetails.name} (${viewBooking.vehicleDetails.number})` : ''}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+              {!['Completed', 'Cancelled'].includes(viewBooking.rideStatus) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const b = viewBooking;
+                    setViewBooking(null);
+                    openAssignModal(b);
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+                >
+                  Assign Driver &amp; Vehicle
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setViewBooking(null)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Assignment Modal */}
       {isAssignModalOpen && (
-        <div className="fixed z-10 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div className="fixed z-50 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-            <div className="fixed inset-0 bg-gray-50 bg-opacity-75 transition-opacity" aria-hidden="true" onClick={() => setIsAssignModalOpen(false)}></div>
+            <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm transition-opacity" aria-hidden="true" onClick={() => setIsAssignModalOpen(false)}></div>
             <span className="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
             <div className="relative inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full">
               <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
@@ -1406,44 +1784,44 @@ export default function AdminDashboard() {
       </motion.div>
 
       {/* Mobile Bottom Navigation */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-[#060608]/90 backdrop-blur-xl border-t border-gray-200 dark:border-white/10 flex justify-around items-center p-3 z-50 overflow-hidden pb-safe">
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-blue-100 flex justify-around items-center p-2.5 z-40 overflow-hidden shadow-[0_-4px_20px_rgba(37,99,235,0.08)]">
         <button
           onClick={() => setMainTab('Bookings')}
           className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            mainTab === 'Bookings' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+            mainTab === 'Bookings' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <List className={`w-5 h-5 mb-1 ${mainTab === 'Bookings' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
+          <List className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] tracking-wide">Bookings</span>
         </button>
 
         <button
           onClick={() => setMainTab('Fleet')}
           className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            mainTab === 'Fleet' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+            mainTab === 'Fleet' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <Car className={`w-5 h-5 mb-1 ${mainTab === 'Fleet' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
+          <Car className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] tracking-wide">Fleet</span>
         </button>
 
         <button
           onClick={() => setMainTab('Revenue')}
           className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            mainTab === 'Revenue' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+            mainTab === 'Revenue' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <DollarSign className={`w-5 h-5 mb-1 ${mainTab === 'Revenue' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
+          <DollarSign className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] tracking-wide">Revenue</span>
         </button>
 
         <button
           onClick={() => setMainTab('Profile')}
           className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            mainTab === 'Profile' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+            mainTab === 'Profile' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <User className={`w-5 h-5 mb-1 ${mainTab === 'Profile' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
+          <User className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] tracking-wide">Profile</span>
         </button>
       </div>

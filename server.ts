@@ -254,18 +254,35 @@ async function startServer() {
         const staffRows = await getCachedRows('Staff');
         user = staffRows.find(r => r.get('email') === email && r.get('password') === password);
       }
+
+      let isDriver = false;
+      if (!user) {
+        const driverRows = await getCachedRows('drivers');
+        user = driverRows.find(
+          r =>
+            (r.get('email') || '').toLowerCase() === String(email || '').toLowerCase() &&
+            r.get('password') === password &&
+            r.get('status') !== 'Inactive'
+        );
+        if (user) isDriver = true;
+      }
       
       if (!user) {
         return res.status(401).json({ error: 'Invalid email or password' });
       }
 
-      const token = jwt.sign({ id: user.get('id'), role: user.get('role') }, JWT_SECRET, { expiresIn: '1d' });
+      const role = isDriver ? 'driver' : user.get('role');
+      const token = jwt.sign(
+        { id: user.get('id'), role, email: user.get('email') },
+        JWT_SECRET,
+        { expiresIn: '1d' }
+      );
       res.json({
         id: user.get('id'),
         name: user.get('name'),
         email: user.get('email'),
         phone: user.get('phone') || '',
-        role: user.get('role'),
+        role,
         token
       });
     } catch (error) {
@@ -283,9 +300,15 @@ async function startServer() {
       const userRows = await getCachedRows('Users');
       let user = userRows.find(r => r.get('id') === req.params.id);
       
+      let isDriver = false;
       if (!user) {
         const staffRows = await getCachedRows('Staff');
         user = staffRows.find(r => r.get('id') === req.params.id);
+      }
+      if (!user) {
+        const driverRows = await getCachedRows('drivers');
+        user = driverRows.find(r => r.get('id') === req.params.id);
+        if (user) isDriver = true;
       }
       
       if (!user) {
@@ -297,7 +320,7 @@ async function startServer() {
         name: user.get('name'),
         email: user.get('email'),
         phone: user.get('phone') || '',
-        role: user.get('role')
+        role: isDriver ? 'driver' : user.get('role')
       });
     } catch (error) {
       console.error(error);
@@ -322,11 +345,18 @@ async function startServer() {
       const userRows = await getCachedRows('Users');
       let user = userRows.find(r => r.get('id') === req.params.id);
       let isStaff = false;
+      let isDriver = false;
       
       if (!user) {
         const staffRows = await getCachedRows('Staff');
         user = staffRows.find(r => r.get('id') === req.params.id);
-        isStaff = true;
+        if (user) isStaff = true;
+      }
+
+      if (!user) {
+        const driverRows = await getCachedRows('drivers');
+        user = driverRows.find(r => r.get('id') === req.params.id);
+        if (user) isDriver = true;
       }
       
       if (!user) {
@@ -338,10 +368,10 @@ async function startServer() {
       user.set('email', email);
       user.set('phone', phone || '');
       await user.save();
-      invalidateCache(isStaff ? 'Staff' : 'Users');
+      invalidateCache(isDriver ? 'drivers' : isStaff ? 'Staff' : 'Users');
 
-      // If it's a staff member, also try to update their corresponding driver record
-      if (isStaff) {
+      // If it's a staff or driver member, also keep drivers sheet & assigned bookings in sync
+      if (isStaff || isDriver) {
         try {
           const driversSheet = doc.sheetsByTitle['drivers'];
           if (driversSheet) {
@@ -490,12 +520,13 @@ async function startServer() {
     if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
 
     const authUser = (req as any).user;
+    const isDriver = authUser.role === 'driver';
     const isUserAdmin = authUser.role === 'admin' || authUser.role === 'staff';
     
     const { userId, forceRefresh, page = 1, limit = 50 } = req.query;
     
-    // If not admin, force the userId to be their own id
-    const finalUserId = isUserAdmin ? userId : authUser.id;
+    // If not admin/staff/driver, force the userId to be their own id
+    const finalUserId = isUserAdmin ? userId : isDriver ? undefined : authUser.id;
 
     const isForceRefresh = forceRefresh === 'true';
     const parsedPage = parseInt(page as string);
@@ -520,6 +551,11 @@ async function startServer() {
         userPhones[r.get('id')] = r.get('phone') || '';
       });
       
+      const driverRecord = isDriver ? driverRows.find(d => d.get('id') === authUser.id) : undefined;
+      const driverEmail = isDriver
+        ? ((driverRecord?.get('email') || authUser.email || '') as string).toLowerCase()
+        : '';
+
       const nowIST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
 
       let bookings = rows
@@ -541,7 +577,11 @@ async function startServer() {
           let driverDetails = null;
           let vehicleDetails = null;
           let visibilityMessage = null;
-          let showDetails = isUserAdmin;
+          const isAssignedToCurrentDriver = isDriver && Boolean(driverEmail) && (
+            (assignedDriverEmail || '').toLowerCase() === driverEmail ||
+            assignments.some(a => (a.driverEmail || '').toLowerCase() === driverEmail)
+          );
+          let showDetails = isUserAdmin || isAssignedToCurrentDriver;
 
           if (assignments.length > 0) {
             if (rideDateStr && (rideStatus === 'Assigned' || rideStatus === 'Ongoing' || rideStatus === 'Completed')) {
@@ -621,7 +661,14 @@ async function startServer() {
           };
         });
 
-      if (finalUserId) {
+      if (isDriver) {
+        bookings = bookings.filter(b =>
+          Boolean(driverEmail) && (
+            (b.assignedDriverEmail || '').toLowerCase() === driverEmail ||
+            (Array.isArray(b.assignments) && b.assignments.some((a: any) => (a.driverEmail || '').toLowerCase() === driverEmail))
+          )
+        );
+      } else if (finalUserId) {
         bookings = bookings.filter(b => b.userId === finalUserId);
       }
 
@@ -642,6 +689,7 @@ async function startServer() {
     if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
 
     const authUser = (req as any).user;
+    const isDriver = authUser.role === 'driver';
     const isUserAdmin = authUser.role === 'admin' || authUser.role === 'staff';
 
     const { id } = req.params;
@@ -656,7 +704,33 @@ async function startServer() {
         return res.status(404).json({ error: 'Booking not found' });
       }
 
-      if (!isUserAdmin && row.get('userId') !== authUser.id) {
+      if (isDriver) {
+        const driverRows = await getCachedRows('drivers');
+        const driverEmail = (
+          driverRows.find(d => d.get('id') === authUser.id)?.get('email') ||
+          authUser.email ||
+          ''
+        ).toLowerCase();
+        let assignments: any[] = [];
+        try {
+          if (row.get('assignments')) assignments = JSON.parse(row.get('assignments'));
+        } catch(e) {}
+        const isAssigned = Boolean(driverEmail) && (
+          (row.get('assignedDriverEmail') || '').toLowerCase() === driverEmail ||
+          assignments.some(a => (a.driverEmail || '').toLowerCase() === driverEmail)
+        );
+        if (!isAssigned) {
+          return res.status(403).json({ error: 'Forbidden: This ride is not assigned to you' });
+        }
+        if (
+          (rideStatus && !['Ongoing', 'Completed'].includes(rideStatus)) ||
+          (paymentStatus && paymentStatus !== 'Paid') ||
+          refundStatus !== undefined ||
+          refundAmount !== undefined
+        ) {
+          return res.status(403).json({ error: 'Forbidden: Drivers can only mark assigned rides Ongoing, Completed, or Paid' });
+        }
+      } else if (!isUserAdmin && row.get('userId') !== authUser.id) {
         return res.status(403).json({ error: 'Forbidden: You do not own this booking' });
       }
 

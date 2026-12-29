@@ -190,7 +190,7 @@ export default function Home() {
         </div>
 
         {/* Popular Intercity Routes Section */}
-        <div className="py-16 sm:py-24 bg-transparent transition-colors duration-500 relative z-20">
+        <div id="routes-section" className="py-16 sm:py-24 bg-transparent transition-colors duration-500 relative z-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             {/* Header */}
             <ScrollReveal>
@@ -345,7 +345,7 @@ export default function Home() {
           <ScrollReveal>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
               {/* About */}
-              <div>
+              <div id="about-footer">
                 <h3 className="text-2xl font-bold mb-6 font-heading">YuvRaj Tour & Travelers</h3>
                 <p className="text-gray-600 text-sm leading-relaxed max-w-sm transition-colors duration-500">
                   Providing reliable, comfortable, and safe travel experiences. Your journey is our priority. Book with us today for a seamless ride.
@@ -353,7 +353,7 @@ export default function Home() {
               </div>
 
               {/* Contact Info */}
-              <div>
+              <div id="contact-footer">
                 <h3 className="text-lg font-semibold mb-6 text-gray-800 transition-colors duration-500">Contact Us</h3>
                 <ul className="space-y-4">
                   <li className="flex items-start group">

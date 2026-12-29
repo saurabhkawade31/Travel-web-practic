@@ -6,7 +6,9 @@ import { api, socket } from '../lib/api';
 import { validateEmail, validateName, validatePhone, parseRideDate, safeFormatDate } from '../lib/validation';
 import { format } from 'date-fns';
 import { motion, AnimatePresence, useMotionValue, useTransform, useSpring, useDragControls } from 'motion/react';
-import { CheckCircle, Calendar, Clock, Car, Users, MapPin, Grid, RefreshCw, Info, ChevronDown, ChevronUp, CreditCard, ChevronRight, ChevronLeft, Moon, Sun, Crown, Star, Shield, Radar, Snowflake, ArrowUpDown, Home, List, User } from 'lucide-react';
+import { CheckCircle, Calendar, Clock, Car, Users, MapPin, Grid, RefreshCw, Info, ChevronDown, ChevronUp, CreditCard, ChevronRight, ChevronLeft, Moon, Sun, Crown, Star, Shield, Radar, Snowflake, ArrowUpDown, Home, List, User, ArrowLeftRight, Palmtree, KeyRound, Heart, ShieldCheck, Headphones, Tag, ArrowRight, Plane } from 'lucide-react';
+import heroLandmarksBanner from '../assets/images/hero-landmarks-banner.jpg';
+import travelRoadCard from '../assets/images/travel-road-card.jpg';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import debounce from 'lodash.debounce';
 import InteractiveMap from '../components/InteractiveMap';
@@ -180,12 +182,12 @@ const VehicleShowroomCard = ({ vehicle, isSelected, isUnavailable,  onClick }: a
   return (
     <div
       onClick={onClick}
-      className={`relative py-3 px-4 rounded-xl cursor-pointer transition-all duration-300 flex items-center gap-4 ${
+      className={`relative py-3.5 px-4 rounded-2xl cursor-pointer transition-all duration-200 flex items-center gap-4 ${
         isSelected 
-          ? 'bg-indigo-500/10 border border-indigo-500/30 shadow-[0_0_20px_rgba(99,102,241,0.15)]'
+          ? 'bg-blue-50/85 border-2 border-blue-500 shadow-md shadow-blue-500/10'
           : isUnavailable 
-            ? 'opacity-40 cursor-not-allowed bg-transparent border border-transparent'
-            : 'bg-white/5 border border-gray-200 border-opacity-50 hover:bg-white/10 hover:border-gray-200 border-opacity-50'
+            ? 'opacity-40 cursor-not-allowed bg-slate-50 border border-transparent'
+            : 'bg-slate-50/70 border border-slate-200 hover:bg-blue-50/40 hover:border-blue-300'
       }`}
     >
       {/* Car Icon Box */}
@@ -237,7 +239,7 @@ const ConciergeLoading = () => (
     initial={{ opacity: 0 }} 
     animate={{ opacity: 1 }} 
     exit={{ opacity: 0 }}
-    className={`absolute inset-0 z-[60] flex flex-col items-center justify-center rounded-t-[2.5rem] sm:rounded-[2.5rem] backdrop-blur-xl bg-white/80 dark:bg-[#060608]/90 overflow-hidden`}
+    className="absolute inset-0 z-[60] flex flex-col items-center justify-center rounded-3xl backdrop-blur-xl bg-white/85 overflow-hidden"
   >
     <div className="relative w-full max-w-xs h-32 flex flex-col items-center justify-center mb-6 overflow-hidden">
       <motion.div 
@@ -257,8 +259,8 @@ const ConciergeLoading = () => (
       </motion.div>
       <div className="absolute bottom-4 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-indigo-500/20 to-transparent" />
     </div>
-    <h3 className={`text-xl font-bold mb-2 text-gray-900 dark:text-white tracking-tight`}>Curating your route...</h3>
-    <p className={`text-sm text-gray-900/50 dark:text-gray-400`}>Preparing your premium vehicle</p>
+    <h3 className="text-xl font-bold mb-2 text-slate-900 tracking-tight">Curating your route...</h3>
+    <p className="text-sm text-slate-500">Preparing your premium vehicle</p>
   </motion.div>
 );
 
@@ -276,12 +278,14 @@ export default function CustomerDashboard() {
 
   useEffect(() => {
     const handleStorageChange = () => {
-      const tab = localStorage.getItem('customerActiveTab') as 'dashboard' | 'bookings' | 'profile';
-      if (tab && !activeTabParam) setActiveTab(tab);
+      const tab = localStorage.getItem('customerActiveTab') as 'dashboard' | 'bookings' | 'profile' | null;
+      if (tab && tab !== activeTab) {
+        setSearchParams({ tab });
+      }
     };
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
-  }, [activeTabParam, setSearchParams]);
+  }, [activeTab, setSearchParams]);
   const [bookings, setBookings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -1169,9 +1173,9 @@ export default function CustomerDashboard() {
   const getGreeting = () => {
     const hour = new Date().getHours();
     const firstName = profileName ? profileName.split(' ')[0] : 'Guest';
-    if (hour < 12) return { greeting: `Good morning, ${firstName}.`, sub: `Traffic is light today.`, gradient: 'from-orange-500/10 via-rose-500/5 to-transparent' };
-    if (hour < 18) return { greeting: `Good afternoon, ${firstName}.`, sub: `Ready for your next journey?`, gradient: 'from-blue-500/10 via-cyan-500/5 to-transparent' };
-    return { greeting: `Good evening, ${firstName}.`, sub: `Need a safe ride home?`, gradient: 'from-indigo-500/10 via-purple-500/5 to-transparent' };
+    if (hour < 12) return { prefix: 'Good Morning,', name: `${firstName}.`, greeting: `Good morning, ${firstName}.`, sub: `Traffic is light today.` };
+    if (hour < 18) return { prefix: 'Good Afternoon,', name: `${firstName}.`, greeting: `Good afternoon, ${firstName}.`, sub: `Ready for your next journey?` };
+    return { prefix: 'Good Evening,', name: `${firstName}.`, greeting: `Good evening, ${firstName}.`, sub: `Need a safe ride home?` };
   };
 
   const greetingData = getGreeting();
@@ -1239,144 +1243,161 @@ export default function CustomerDashboard() {
 
   return (
     <>
-      <motion.div 
-        initial={{ opacity: 0, filter: 'blur(10px)' }}
-        animate={{ opacity: 1, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, filter: 'blur(10px)' }}
-        className={`h-[100dvh] w-full overflow-hidden transition-colors duration-500 bg-[#F5F5F7] dark:bg-[#060608] text-gray-900 overscroll-none`}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="min-h-[100dvh] w-full bg-[#EFF6FF] text-slate-900 relative overflow-x-hidden flex flex-col"
       >
-      {/* Dynamic Background Mesh (Viktor Oddy Dark Style) */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0 bg-[#F5F5F7] dark:bg-[#060608] transition-colors duration-500">
-        <div className={`absolute inset-0 bg-gradient-to-br from-indigo-900/20 to-purple-900/20 opacity-60 mix-blend-screen`}></div>
-        <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-indigo-600/20 rounded-full blur-[120px] mix-blend-screen animate-blob"></div>
-        <div className="absolute top-1/4 right-1/4 w-[500px] h-[500px] bg-violet-600/20 rounded-full blur-[120px] mix-blend-screen animate-blob animation-delay-2000"></div>
-        <div className="absolute -bottom-8 left-1/3 w-[500px] h-[500px] bg-fuchsia-600/20 rounded-full blur-[120px] mix-blend-screen animate-blob animation-delay-4000"></div>
-        
-        {/* Subtle noise texture */}
-        <div className="absolute inset-0 opacity-[0.015] pointer-events-none mix-blend-overlay" style={{ backgroundImage: 'url("data:image/svg+xml,%3Csvg viewBox=%220 0 200 200%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cfilter id=%22noiseFilter%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.65%22 numOctaves=%223%22 stitchTiles=%22stitch%22/%3E%3C/filter%3E%3Crect width=%22100%25%22 height=%22100%25%22 filter=%22url(%23noiseFilter)%22/%3E%3C/svg%3E")' }}></div>
-      </div>
+        {/* Interactive Map Backdrop */}
+        <div
+          className={`fixed inset-0 z-0 w-full h-full pt-16 transition-opacity duration-700 ${
+            activeTab === 'dashboard' && bookingStep === 1
+              ? 'opacity-45 sm:opacity-65 pointer-events-none sm:pointer-events-auto'
+              : 'opacity-80'
+          }`}
+        >
+          <InteractiveMap
+            fromLocation={fromLocationData || (showFromSuggestions && fromSuggestions.length > 0 ? fromSuggestions[0] : null)}
+            toLocation={toLocationData || (showToSuggestions && toSuggestions.length > 0 ? toSuggestions[0] : null)}
+            destinations={destinationData.map((d, i) => d || (activeDestinationIndex === i && destinationSuggestions[i] && destinationSuggestions[i].length > 0 ? destinationSuggestions[i][0] : null))}
+            isSheetExpanded={isSheetExpanded}
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#DBEAFE]/80 via-white/20 to-[#EFF6FF]/90 pointer-events-none" />
+        </div>
 
-      {/* Map Component as Background */}
-      <div className={`fixed inset-0 z-0 w-full h-full pt-16 transition-opacity duration-1000 mix-blend-multiply dark:mix-blend-normal ${
-        activeTab === 'dashboard' && bookingStep === 1 
-          ? 'opacity-0 sm:opacity-100 pointer-events-none sm:pointer-events-auto' 
-          : 'opacity-100 dark:opacity-100'
-      }`}>
-        <InteractiveMap 
-          fromLocation={fromLocationData || (showFromSuggestions && fromSuggestions.length > 0 ? fromSuggestions[0] : null)} 
-          toLocation={toLocationData || (showToSuggestions && toSuggestions.length > 0 ? toSuggestions[0] : null)} 
-          destinations={destinationData.map((d, i) => d || (activeDestinationIndex === i && destinationSuggestions[i] && destinationSuggestions[i].length > 0 ? destinationSuggestions[i][0] : null))} 
-          isSheetExpanded={isSheetExpanded}
-        />
-      </div>
-
-      <div className="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-md border-b border-gray-200 shadow-sm transition-colors duration-500">
+        {/* Sticky Top Navbar */}
         <Navbar />
-      </div>
 
-      {/* Bottom Sheet Container */}
-      <motion.div 
-        initial={false}
-        drag={activeTab === 'dashboard' && bookingStep > 1 ? "y" : false}
-        dragControls={dragControls}
-        dragListener={false}
-        dragConstraints={{ top: 0, bottom: 0 }}
-        dragElastic={0.2}
-        onDragEnd={(e, info) => {
-          if (info.offset.y < -50) setIsSheetExpanded(true);
-          if (info.offset.y > 50) setIsSheetExpanded(false);
-        }}
-        animate={{ 
-          height: activeTab === 'dashboard' && bookingStep > 1 
-            ? (isSheetExpanded ? '90dvh' : '50dvh') 
-            : 'calc(100dvh - 64px)' 
-        }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25, mass: 0.8 }}
-        className={`fixed bottom-0 sm:bottom-6 left-0 right-0 mx-auto w-full sm:w-[calc(100%-3rem)] max-w-5xl z-40 bg-white dark:bg-[#060608] shadow-[0_-10px_40px_rgba(0,0,0,0.1)] dark:shadow-2xl sm:border border-gray-200 dark:border-[#ffffff]/10 flex flex-col transition-colors duration-500 ${
-          activeTab === 'dashboard' && bookingStep > 1 ? 'rounded-t-[2.5rem] sm:rounded-[2.5rem]' : 'rounded-none sm:rounded-[2.5rem]'
-        }`}
-      >
-        <AnimatePresence>
-          {bookingLoading && <ConciergeLoading />}
-        </AnimatePresence>
-        
-        {/* Filler for overscroll to prevent map from peeking through without ruining rounded corners */}
-        <div className="absolute top-full left-0 w-full h-[100dvh] bg-[#F5F5F7] dark:bg-[#0F0F13] pointer-events-none sm:hidden transition-colors duration-500" />
+        {/* Scenic Hero Banner with Landmarks & Centered Greeting */}
+        <section className="relative z-10 w-full h-52 sm:h-60 md:h-64 overflow-hidden flex items-start justify-center border-b border-blue-100/70 bg-gradient-to-b from-[#BAE6FD] via-[#E0F2FE] to-[#EFF6FF]">
+          <img
+            src={heroLandmarksBanner}
+            alt="Travel landmarks and airplane"
+            className="absolute inset-0 w-full h-full object-cover object-bottom select-none pointer-events-none"
+          />
+          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#EFF6FF]/85 to-transparent pointer-events-none" />
 
-        <div className="flex-1 overflow-y-auto pb-24 overscroll-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]" id="bottom-sheet-container">
-          <div className={`sticky top-0 z-40 bg-white dark:bg-[#060608] pb-2 transition-colors duration-500 ${
-            activeTab === 'dashboard' && bookingStep > 1 ? 'rounded-t-[2.5rem] sm:rounded-[2.5rem]' : ''
-          }`}>
-          {/* Drag Handle */}
-          {activeTab === 'dashboard' && bookingStep > 1 && (
-            <div 
-              className="w-full py-4 cursor-grab active:cursor-grabbing flex justify-center touch-none"
-              onPointerDown={(e) => dragControls.start(e)}
-              onClick={() => setIsSheetExpanded(!isSheetExpanded)}
+          <div className="relative z-10 text-center px-4 pt-5 sm:pt-7 max-w-2xl mx-auto">
+            <h1 className="text-3xl sm:text-4xl md:text-[42px] font-extrabold tracking-tight text-slate-900 leading-tight drop-shadow-[0_2px_10px_rgba(255,255,255,0.9)]">
+              {greetingData.prefix}{' '}
+              <span className="text-blue-600 capitalize">{greetingData.name}</span>
+            </h1>
+            <p className="mt-1 text-base sm:text-lg font-semibold text-slate-700 drop-shadow-[0_1px_6px_rgba(255,255,255,0.9)]">
+              {greetingData.sub}
+            </p>
+            <svg
+              className="mx-auto mt-1 w-36 h-3 text-blue-600/80"
+              viewBox="0 0 160 12"
+              fill="none"
             >
-              <div className="w-12 h-1.5 bg-gray-300 dark:bg-white/20 rounded-full pointer-events-none"></div>
-            </div>
-          )}
+              <path
+                d="M4 9C48 2 112 2 156 9"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </div>
+        </section>
 
-          <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 ${activeTab === 'dashboard' && bookingStep > 1 ? '' : 'pt-6'}`}>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div className="flex items-center gap-4">
-                <div>
-                  <h1 className={`text-2xl sm:text-3xl font-bold capitalize text-gray-900 tracking-tight break-words transition-colors duration-500`}>
-                    {greetingData.greeting}
-                  </h1>
-                  <p className={`text-sm mt-1 text-gray-600 tracking-wide transition-colors duration-500`}>
-                    {greetingData.sub}
+        {/* Main Stage: Left Photo Card + Center Booking Card + Right Trust Cards */}
+        <main className="relative z-20 flex-1 w-full max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 -mt-12 sm:-mt-16 pb-24 sm:pb-20">
+          <div className="flex items-center justify-center gap-6 xl:gap-8">
+            {/* Left Tilted Scenic Photo Card (Desktop XL) */}
+            <div className="hidden xl:block w-52 shrink-0 self-end mb-6">
+              <div className="relative rounded-2xl overflow-hidden shadow-2xl shadow-blue-950/20 border-4 border-white -rotate-3 hover:rotate-0 transition-transform duration-300 aspect-[4/3]">
+                <img
+                  src={travelRoadCard}
+                  alt="Travel More Worry Less"
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent" />
+                <div className="absolute bottom-3 left-3 right-3 text-white">
+                  <p className="text-base font-extrabold leading-tight drop-shadow">
+                    Travel More
+                  </p>
+                  <p className="text-sm font-semibold text-blue-100 leading-tight drop-shadow">
+                    Worry Less...
                   </p>
                 </div>
               </div>
-              <div className="hidden sm:flex items-center gap-4 w-full sm:w-auto">
-                <div className="flex p-1 bg-gray-100 dark:bg-[#ffffff]/10 border border-gray-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] rounded-lg w-full sm:w-auto relative transition-colors duration-500" role="tablist" aria-label="Dashboard Options">
-                  {[{ id: 'dashboard', label: 'Dashboard' }, { id: 'bookings', label: 'My Bookings' }].map((tab) => {
-                    const isSelected = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        role="tab"
-                        aria-selected={isSelected}
-                        onClick={() => setActiveTab(tab.id as 'dashboard' | 'bookings')}
-                        className={`relative flex-1 sm:flex-none px-4 py-2 rounded-md text-sm font-medium transition-colors z-10 ${
-                          isSelected ? 'text-gray-900' : 'text-gray-500 hover:text-gray-700 dark:hover:text-gray-900/80'
-                        }`}
-                      >
-                        {isSelected && (
-                          <motion.div
-                            layoutId="customerTabs"
-                            className="absolute inset-0 bg-white dark:bg-[#ffffff]/5 shadow-[0_1px_2px_rgba(0,0,0,0.1)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.2)] border border-gray-200 rounded-md z-[-1] transition-colors duration-500"
-                            initial={false}
-                            transition={{
-                              type: "spring",
-                              stiffness: 400,
-                              damping: 30,
-                              mass: 0.8
-                            }}
-                          />
-                        )}
-                        <span className="relative z-10">{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
-          </div>
-        </div>
 
-        <div className={`max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6`}>
-          <div className="py-2 sm:px-0">
-          
+            {/* Center Floating Main Card */}
+            <div
+              id="bottom-sheet-container"
+              className="relative w-full max-w-[780px] bg-white/95 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white p-5 sm:p-8"
+            >
+              <AnimatePresence>
+                {bookingLoading && <ConciergeLoading />}
+              </AnimatePresence>
+
+              {/* Card Header: Brand Badge + Title + Dashboard/Bookings Switcher */}
+              {activeTab !== 'profile' && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-5 border-b border-slate-100">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/25 flex-shrink-0">
+                      <Car className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
+                        {activeTab === 'bookings' ? 'My Bookings' : 'Book a Ride'}
+                      </h2>
+                      <p className="text-xs font-medium text-slate-500">
+                        {activeTab === 'bookings'
+                          ? 'Track & manage your upcoming journeys'
+                          : 'Your journey, our priority'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/70 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('dashboard')}
+                      className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                        activeTab === 'dashboard'
+                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Car className="w-4 h-4" />
+                      <span>Dashboard</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('bookings')}
+                      className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                        activeTab === 'bookings'
+                          ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Calendar className="w-4 h-4" />
+                      <span>My Bookings</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div>
           {activeTab === 'profile' ? (
             <div className="max-w-2xl mx-auto space-y-6">
+              <div className="flex items-center justify-between mb-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('dashboard')}
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-blue-600 hover:text-blue-700 cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" /> Back to Book a Ride
+                </button>
+              </div>
               <LoyaltyCard bookingsCount={bookings.filter(b => b.rideStatus === 'Completed').length}  />
-              <div className="relative overflow-hidden bg-white/50 dark:bg-[#ffffff]/5 rounded-3xl p-6 border border-gray-200 dark:border-[#ffffff]/10 shadow-sm backdrop-blur-xl">
-                <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 ${isEditingProfile ? 'mb-6 pb-6 border-b border-gray-200 dark:border-[#ffffff]/10' : ''}`}>
+              <div className="relative overflow-hidden bg-slate-50/70 rounded-3xl p-6 border border-slate-200/80 shadow-sm">
+                <div className={`flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 ${isEditingProfile ? 'mb-6 pb-6 border-b border-slate-200' : ''}`}>
                   <div className="flex items-center gap-4">
-                    <div className={`w-16 h-16 rounded-full flex items-center justify-center text-white font-bold text-2xl shadow-[0_4px_15px_rgba(99,102,241,0.5)] bg-gradient-to-br from-indigo-500 to-indigo-700 ring-2 ring-white dark:ring-[#060608]`}>
+                    <div className={`w-16 h-16 rounded-full flex items-center justify-center text-white font-bold text-2xl shadow-[0_4px_15px_rgba(37,99,235,0.4)] bg-gradient-to-br from-blue-600 to-indigo-700 ring-2 ring-white`}>
                       {profileName.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase()}
                     </div>
                     <div>
@@ -1387,7 +1408,7 @@ export default function CustomerDashboard() {
                   {!isEditingProfile && (
                     <button
                       onClick={() => setIsEditingProfile(true)}
-                      className={`text-xs font-semibold uppercase tracking-wider px-5 py-2 rounded-lg transition-all text-gray-900 border border-gray-200 border-opacity-50 bg-white/50 hover:bg-white/80 shadow-sm transform active:scale-95 w-full sm:w-auto mt-2 sm:mt-0`}
+                      className={`text-xs font-semibold uppercase tracking-wider px-5 py-2 rounded-xl transition-all text-slate-800 border border-slate-200 bg-white hover:bg-slate-50 shadow-sm transform active:scale-95 w-full sm:w-auto mt-2 sm:mt-0`}
                     >
                       Edit Profile
                     </button>
@@ -1411,7 +1432,7 @@ export default function CustomerDashboard() {
                             }
                           }}
                           onFocus={handleInputFocus}
-                          className="block w-full border border-gray-200 border-opacity-50 bg-white dark:bg-[#ffffff]/5 text-gray-900 rounded-lg shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 sm:text-sm transition-all"
+                          className="block w-full border border-slate-200 bg-white text-gray-900 rounded-xl shadow-sm py-2.5 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 sm:text-sm transition-all"
                         />
                       </div>
                       <div>
@@ -1427,7 +1448,7 @@ export default function CustomerDashboard() {
                             }
                           }}
                           onFocus={handleInputFocus}
-                          className="block w-full border border-gray-200 border-opacity-50 bg-white dark:bg-[#ffffff]/5 text-gray-900 rounded-lg shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 sm:text-sm transition-all"
+                          className="block w-full border border-slate-200 bg-white text-gray-900 rounded-xl shadow-sm py-2.5 px-3 focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:border-blue-500 sm:text-sm transition-all"
                         />
                       </div>
                     </div>
@@ -1440,7 +1461,7 @@ export default function CustomerDashboard() {
                         value={profileEmail}
                         onChange={(e) => setProfileEmail(e.target.value)}
                         onFocus={handleInputFocus}
-                        className="block w-full border border-gray-200 border-opacity-50 bg-white dark:bg-[#ffffff]/5 text-gray-900 rounded-lg shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 sm:text-sm transition-all text-gray-900/50 cursor-not-allowed"
+                        className="block w-full border border-slate-200 bg-slate-100 rounded-xl shadow-sm py-2.5 px-3 focus:outline-none sm:text-sm transition-all text-gray-900/50 cursor-not-allowed"
                         disabled
                       />
                     </div>
@@ -1448,14 +1469,14 @@ export default function CustomerDashboard() {
                       <button
                         type="button"
                         onClick={() => setIsEditingProfile(false)}
-                        className="flex-1 py-2 px-4 border border-gray-200 border-opacity-50 rounded-lg shadow-sm text-sm font-medium text-gray-900/80 bg-white/50 hover:bg-white transition-all transform active:scale-95"
+                        className="flex-1 py-2.5 px-4 border border-slate-200 rounded-xl shadow-sm text-sm font-medium text-slate-700 bg-white hover:bg-slate-50 transition-all transform active:scale-95"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={profileLoading}
-                        className="flex-1 py-2 px-4 border border-indigo-400/30 rounded-lg shadow-[0_4px_15px_rgba(99,102,241,0.3)] text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-500 focus:outline-none transform active:scale-95 transition-all disabled:opacity-50"
+                        className="flex-1 py-2.5 px-4 rounded-xl shadow-md shadow-blue-500/25 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 focus:outline-none transform active:scale-95 transition-all disabled:opacity-50"
                       >
                         {profileLoading ? 'Saving...' : 'Save Changes'}
                       </button>
@@ -1476,114 +1497,123 @@ export default function CustomerDashboard() {
               </div>
             </div>
           ) : activeTab === 'dashboard' ? (
-            <div className="flex flex-col gap-8">
-                
-                {/* Book a Ride Form */}
-                <div className="relative overflow-hidden">
-                <div className="flex items-center justify-between mb-8">
-                  <h3 className={`text-xl font-bold text-gray-900 tracking-tight`}>Book a Ride</h3>
-                  
-                  {/* Stepper Indicator */}
-                  <div className="flex items-center gap-2">
-                    {[1, 2, 3].map((step) => (
-                      <div key={step} className="flex items-center">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold transition-colors ${
-                          bookingStep === step 
-                            ? ('bg-indigo-500 text-white dark:text-[#ffffff] shadow-[0_0_15px_rgba(99,102,241,0.5)]')
-                            : bookingStep > step 
-                              ? ('bg-white/10 text-indigo-400')
-                              : ('bg-white/5 text-gray-500')
-                        }`}>
-                          {bookingStep > step ? <CheckCircle className="w-4 h-4" /> : step}
+            <div className="flex flex-col gap-5">
+                {/* Stepper Indicator shown on Step 2 and Step 3 */}
+                {bookingStep > 1 && (
+                  <div className="flex items-center justify-between bg-blue-50/80 border border-blue-100 rounded-2xl px-4 py-2.5">
+                    <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                      Step {bookingStep} of 3 &middot; {bookingStep === 2 ? 'Select Vehicle' : 'Review & Confirm'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {[1, 2, 3].map((step) => (
+                        <div key={step} className="flex items-center">
+                          <div
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                              bookingStep === step
+                                ? 'bg-blue-600 text-white shadow-sm'
+                                : bookingStep > step
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-white text-slate-400 border border-slate-200'
+                            }`}
+                          >
+                            {bookingStep > step ? <CheckCircle className="w-3.5 h-3.5" /> : step}
+                          </div>
+                          {step < 3 && (
+                            <div className={`w-5 h-0.5 mx-1 rounded-full ${bookingStep > step ? 'bg-emerald-400' : 'bg-slate-200'}`} />
+                          )}
                         </div>
-                        {step < 3 && (
-                          <div className={`w-8 h-1 mx-1 rounded-full ${
-                            bookingStep > step 
-                              ? ('bg-indigo-500/50')
-                              : ('bg-white/5')
-                          }`}></div>
-                        )}
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
+                {/* Book a Ride Form */}
+                <div className="relative">
                 <AnimatePresence mode="wait">
                     <motion.form 
                       id="booking-form"
                       key={`form-step-${bookingStep}`}
-                      initial={{ opacity: 0, y: 10 }}
+                      initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ type: "spring", stiffness: 320, damping: 28 }}
                       onSubmit={handleBookRide} 
-                      className="space-y-6"
+                      className="space-y-5"
                     >
                       
                       {bookingStep === 1 && (
                         <>
-                          <div className="flex flex-wrap gap-2 mb-6 p-1 bg-white/5 rounded-2xl w-fit">
-                            {['One-way', 'Round-trip', 'Tour', 'Car Renting', 'Wedding'].map(type => (
-                              <button
-                                key={type}
-                                type="button"
-                                onClick={() => setTripType(type)}
-                                className={`relative px-4 py-2 rounded-xl text-sm font-medium transition-colors z-10 ${
-                                  tripType === type 
-                                    ? ('text-gray-900') 
-                                    : ('text-gray-900/50 hover:text-gray-900/80')
-                                }`}
-                              >
-                                {tripType === type && (
-                                  <motion.div
-                                    layoutId="tripType"
-                                    className="absolute inset-0 bg-indigo-500 rounded-xl z-[-1] shadow-[0_0_15px_rgba(99,102,241,0.4)]"
-                                    initial={false}
-                                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                                  />
-                                )}
-                                <span className="relative z-10">{type}</span>
-                              </button>
-                            ))}
+                          {/* Trip Type Pills */}
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              { type: 'One-way', icon: Car },
+                              { type: 'Round-trip', icon: ArrowLeftRight },
+                              { type: 'Tour', icon: Palmtree },
+                              { type: 'Car Renting', icon: KeyRound },
+                              { type: 'Wedding', icon: Heart },
+                            ].map(({ type, icon: Icon }) => {
+                              const isActive = tripType === type;
+                              return (
+                                <button
+                                  key={type}
+                                  type="button"
+                                  onClick={() => setTripType(type)}
+                                  className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
+                                    isActive
+                                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/30'
+                                      : 'bg-slate-100/90 text-slate-700 hover:bg-blue-50 hover:text-blue-700 border border-slate-200/70'
+                                  }`}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                  <span>{type}</span>
+                                </button>
+                              );
+                            })}
                           </div>
 
                       {tripType !== 'Car Renting' && (
-                        <div className="relative flex flex-col sm:flex-row gap-4">
+                        <div className="relative flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
                           <div className="relative flex-1">
-                            <label htmlFor="fromLocation" className={`block text-xs font-semibold mb-1.5 text-gray-900/50 tracking-wider uppercase`}>Pick-up Location</label>
-                            <input
-                              type="text"
-                              id="fromLocation"
-                              required={tripType !== 'Car Renting'}
-                              value={fromLocation}
-                              onChange={(e) => {
-                                setFromLocation(e.target.value);
-                                setFromLocationData(null);
-                                setShowFromSuggestions(true);
-                              }}
-                              onFocus={(e) => {
-                                setShowFromSuggestions(true);
-                                handleInputFocus(e);
-                              }}
-                              onBlur={() => {
-                                setTimeout(() => {
-                                  if (!fromLocationData && fromSuggestions.length > 0 && fromLocation.length > 0) {
-                                    setFromLocation(fromSuggestions[0].displayName);
-                                    setFromLocationData(fromSuggestions[0]);
-                                  }
-                                  setShowFromSuggestions(false);
-                                }, 200);
-                              }}
-                              className={`mt-1 block w-full bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 pl-4 ${tripType !== 'Tour' ? 'pr-12' : 'pr-4'} sm:pr-4 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm`}
-                              placeholder="Source City"
-                              autoComplete="off"
-                            />
+                            <label htmlFor="fromLocation" className="flex items-center gap-1.5 text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">
+                              <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                              Pick-up Location
+                            </label>
+                            <div className="relative">
+                              <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="text"
+                                id="fromLocation"
+                                required={tripType !== 'Car Renting'}
+                                value={fromLocation}
+                                onChange={(e) => {
+                                  setFromLocation(e.target.value);
+                                  setFromLocationData(null);
+                                  setShowFromSuggestions(true);
+                                }}
+                                onFocus={(e) => {
+                                  setShowFromSuggestions(true);
+                                  handleInputFocus(e);
+                                }}
+                                onBlur={() => {
+                                  setTimeout(() => {
+                                    if (!fromLocationData && fromSuggestions.length > 0 && fromLocation.length > 0) {
+                                      setFromLocation(fromSuggestions[0].displayName);
+                                      setFromLocationData(fromSuggestions[0]);
+                                    }
+                                    setShowFromSuggestions(false);
+                                  }, 200);
+                                }}
+                                className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
+                                placeholder="Source City"
+                                autoComplete="off"
+                              />
+                            </div>
                             {showFromSuggestions && fromSuggestions.length > 0 && (
-                              <ul className="absolute z-50 mt-2 w-full bg-gray-50/95 backdrop-blur-xl border border-gray-200 border-opacity-50 shadow-2xl max-h-60 rounded-xl py-2 text-base overflow-auto focus:outline-none sm:text-sm">
+                              <ul className="absolute z-50 mt-2 w-full bg-white border border-slate-200 shadow-2xl max-h-60 rounded-xl py-2 text-sm overflow-auto focus:outline-none">
                                 {fromSuggestions.map((loc, idx) => (
                                   <li
                                     key={idx}
-                                    className="text-gray-900/80 cursor-default select-none relative py-2 pl-3 pr-9 hover:bg-white/10 transition-colors"
+                                    className="text-slate-700 cursor-pointer select-none relative py-2.5 pl-3 pr-4 hover:bg-blue-50 transition-colors"
                                     onMouseDown={(e) => {
                                       e.preventDefault();
                                       setFromLocation(loc.displayName);
@@ -1592,11 +1622,11 @@ export default function CustomerDashboard() {
                                     }}
                                   >
                                     <div className="flex items-center">
-                                      <MapPin className="h-4 w-4 text-indigo-400 mr-2 flex-shrink-0" />
+                                      <MapPin className="h-4 w-4 text-blue-500 mr-2 flex-shrink-0" />
                                       <div className="flex flex-col">
-                                        <span className="font-medium truncate text-gray-900">{loc.primaryText || loc.displayName}</span>
+                                        <span className="font-semibold truncate text-slate-900">{loc.primaryText || loc.displayName}</span>
                                         {loc.secondaryText && (
-                                          <span className="text-xs text-gray-900/40 truncate">{loc.secondaryText}</span>
+                                          <span className="text-xs text-slate-400 truncate">{loc.secondaryText}</span>
                                         )}
                                       </div>
                                     </div>
@@ -1608,7 +1638,7 @@ export default function CustomerDashboard() {
                           
                           {tripType !== 'Tour' && (
                             <>
-                              <div className="relative z-10 flex items-center justify-end sm:justify-center pointer-events-none -my-5 sm:my-0 sm:mt-[26px] pr-4 sm:pr-0">
+                              <div className="relative z-10 flex items-center justify-center -my-2 sm:my-0 sm:pb-1">
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1620,47 +1650,53 @@ export default function CustomerDashboard() {
                                     setToLocation(tempLoc);
                                     setToLocationData(tempData);
                                   }}
-                                  className="pointer-events-auto bg-white dark:bg-[#1a1a24] text-gray-900 p-2 rounded-full hover:bg-gray-50 dark:hover:bg-[#ffffff]/10 transition-colors shadow-md border border-gray-200 dark:border-[#ffffff]/10 flex items-center justify-center transform active:scale-95 sm:mx-0 sm:self-center"
+                                  className="bg-white text-blue-600 w-9 h-9 rounded-full hover:bg-blue-50 transition-all shadow-md border border-slate-200 flex items-center justify-center active:scale-95 cursor-pointer"
                                   title="Swap locations"
                                 >
-                                  <ArrowUpDown className="h-4 w-4 rotate-0 sm:rotate-90 transition-transform duration-300" />
+                                  <ArrowLeftRight className="h-4 w-4" />
                                 </button>
                               </div>
                               <div className="relative flex-1">
-                                <label htmlFor="toLocation" className="block text-xs font-semibold mb-1.5 text-gray-900/50 tracking-wider uppercase">Drop-off Location</label>
-                                <input
-                                  type="text"
-                                  id="toLocation"
-                                  required={tripType !== 'Tour' && tripType !== 'Car Renting'}
-                                  value={toLocation}
-                                  onChange={(e) => {
-                                    setToLocation(e.target.value);
-                                    setToLocationData(null);
-                                    setShowToSuggestions(true);
-                                  }}
-                                  onFocus={(e) => {
-                                    setShowToSuggestions(true);
-                                    handleInputFocus(e);
-                                  }}
-                                  onBlur={() => {
-                                    setTimeout(() => {
-                                      if (!toLocationData && toSuggestions.length > 0 && toLocation.length > 0) {
-                                        setToLocation(toSuggestions[0].displayName);
-                                        setToLocationData(toSuggestions[0]);
-                                      }
-                                      setShowToSuggestions(false);
-                                    }, 200);
-                                  }}
-                                  className="mt-1 block w-full bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 pl-4 pr-12 sm:pr-4 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm"
-                                  placeholder="Destination City"
-                                  autoComplete="off"
-                                />
+                                <label htmlFor="toLocation" className="flex items-center gap-1.5 text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">
+                                  <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                                  Drop-off Location
+                                </label>
+                                <div className="relative">
+                                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    id="toLocation"
+                                    required={tripType !== 'Tour' && tripType !== 'Car Renting'}
+                                    value={toLocation}
+                                    onChange={(e) => {
+                                      setToLocation(e.target.value);
+                                      setToLocationData(null);
+                                      setShowToSuggestions(true);
+                                    }}
+                                    onFocus={(e) => {
+                                      setShowToSuggestions(true);
+                                      handleInputFocus(e);
+                                    }}
+                                    onBlur={() => {
+                                      setTimeout(() => {
+                                        if (!toLocationData && toSuggestions.length > 0 && toLocation.length > 0) {
+                                          setToLocation(toSuggestions[0].displayName);
+                                          setToLocationData(toSuggestions[0]);
+                                        }
+                                        setShowToSuggestions(false);
+                                      }, 200);
+                                    }}
+                                    className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
+                                    placeholder="Destination City"
+                                    autoComplete="off"
+                                  />
+                                </div>
                                 {showToSuggestions && toSuggestions.length > 0 && (
-                                  <ul className="absolute z-50 mt-2 w-full bg-gray-50/95 backdrop-blur-xl border border-gray-200 border-opacity-50 shadow-2xl max-h-60 rounded-xl py-2 text-base overflow-auto focus:outline-none sm:text-sm">
+                                  <ul className="absolute z-50 mt-2 w-full bg-white border border-slate-200 shadow-2xl max-h-60 rounded-xl py-2 text-sm overflow-auto focus:outline-none">
                                     {toSuggestions.map((loc, idx) => (
                                       <li
                                         key={idx}
-                                        className="text-gray-900/80 cursor-default select-none relative py-2 pl-3 pr-9 hover:bg-white/10 transition-colors"
+                                        className="text-slate-700 cursor-pointer select-none relative py-2.5 pl-3 pr-4 hover:bg-blue-50 transition-colors"
                                         onMouseDown={(e) => {
                                           e.preventDefault();
                                           setToLocation(loc.displayName);
@@ -1669,11 +1705,11 @@ export default function CustomerDashboard() {
                                         }}
                                       >
                                         <div className="flex items-center">
-                                          <MapPin className="h-4 w-4 text-indigo-400 mr-2 flex-shrink-0" />
+                                          <MapPin className="h-4 w-4 text-blue-500 mr-2 flex-shrink-0" />
                                           <div className="flex flex-col">
-                                            <span className="font-medium truncate text-gray-900">{loc.primaryText || loc.displayName}</span>
+                                            <span className="font-semibold truncate text-slate-900">{loc.primaryText || loc.displayName}</span>
                                             {loc.secondaryText && (
-                                              <span className="text-xs text-gray-900/40 truncate">{loc.secondaryText}</span>
+                                              <span className="text-xs text-slate-400 truncate">{loc.secondaryText}</span>
                                             )}
                                           </div>
                                         </div>
@@ -1682,14 +1718,14 @@ export default function CustomerDashboard() {
                                   </ul>
                                 )}
                               </div>
-                              {fromLocationData && toLocationData && fromLocationData.displayName === toLocationData.displayName && (
-                                <p className="mt-2 text-sm text-amber-600 flex items-center gap-1">
-                                  <Info className="w-4 h-4" /> Pickup and drop-off locations cannot be the same.
-                                </p>
-                              )}
                             </>
                           )}
                         </div>
+                      )}
+                      {tripType !== 'Car Renting' && tripType !== 'Tour' && fromLocationData && toLocationData && fromLocationData.displayName === toLocationData.displayName && (
+                        <p className="text-xs font-medium text-amber-600 flex items-center gap-1.5">
+                          <Info className="w-4 h-4" /> Pickup and drop-off locations cannot be the same.
+                        </p>
                       )}
 
                   <AnimatePresence>
@@ -1816,55 +1852,70 @@ export default function CustomerDashboard() {
                     )}
                   </AnimatePresence>
                   
-                  <div className="pt-2">
-                    <label htmlFor="rideDate" className="block text-xs font-semibold mb-2 text-gray-900/50 tracking-wider uppercase">
+                  <div>
+                    <label htmlFor="rideDate" className="flex items-center gap-1.5 text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">
+                      <Calendar className="w-3.5 h-3.5 text-blue-600" />
                       {tripType === 'Car Renting' ? 'When do you want the vehicle? (Date & Time)' : tripType === 'Round-trip' ? 'Departure Date & Time' : 'Date & Time'}
                     </label>
-                    <div className="mt-1 flex flex-wrap gap-3">
-                      <input
-                        type="date"
-                        id="rideDate"
-                        required
-                        value={rideDate}
-                        onChange={(e) => setRideDate(e.target.value)}
-                        min={new Date().toISOString().split('T')[0]}
-                        onFocus={(e) => {
-                          handleInputFocus(e as any);
-                          if ('showPicker' in e.target) (e.target as any).showPicker();
-                        }}
-                        onClick={(e) => {
-                          if ('showPicker' in e.target) (e.target as any).showPicker();
-                        }}
-                        className="block w-full sm:flex-1 min-w-[150px] bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-4 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm dark:[color-scheme:dark]"
-                      />
-                      <div className="flex gap-2 items-center flex-1 min-w-[240px]">
-                        <select
-                          value={rideTimeHour}
-                          onChange={(e) => setRideTimeHour(e.target.value)}
-                          className="block w-full flex-1 bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-3 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm appearance-none text-center"
-                        >
-                          {Array.from({ length: 12 }, (_, i) => i + 1).map(h => (
-                            <option key={h} value={h.toString().padStart(2, '0')} className="bg-white text-gray-900">{h.toString().padStart(2, '0')}</option>
-                          ))}
-                        </select>
-                        <span className="flex items-center text-gray-900/30 font-bold">:</span>
-                        <select
-                          value={rideTimeMinute}
-                          onChange={(e) => setRideTimeMinute(e.target.value)}
-                          className="block w-full flex-1 bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-3 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm appearance-none text-center"
-                        >
-                          {['00', '15', '30', '45'].map(m => (
-                            <option key={m} value={m} className="bg-white text-gray-900">{m}</option>
-                          ))}
-                        </select>
-                        <select
-                          value={rideTimeAmPm}
-                          onChange={(e) => setRideTimeAmPm(e.target.value)}
-                          className="block w-full flex-1 bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-3 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm appearance-none text-center"
-                        >
-                          <option value="AM" className="bg-white text-gray-900">AM</option>
-                          <option value="PM" className="bg-white text-gray-900">PM</option>
-                        </select>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="relative">
+                        <Calendar className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="date"
+                          id="rideDate"
+                          required
+                          value={rideDate}
+                          onChange={(e) => setRideDate(e.target.value)}
+                          min={new Date().toISOString().split('T')[0]}
+                          onFocus={(e) => {
+                            handleInputFocus(e as any);
+                            if ('showPicker' in e.target) (e.target as any).showPicker();
+                          }}
+                          onClick={(e) => {
+                            if ('showPicker' in e.target) (e.target as any).showPicker();
+                          }}
+                          className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
+                        />
+                      </div>
+                      <div className="flex gap-2 items-center">
+                        <div className="relative flex-1">
+                          <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <select
+                            value={rideTimeHour}
+                            onChange={(e) => setRideTimeHour(e.target.value)}
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-8 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
+                          >
+                            {Array.from({ length: 12 }, (_, i) => i + 1).map(h => (
+                              <option key={h} value={h.toString().padStart(2, '0')}>{h.toString().padStart(2, '0')}</option>
+                            ))}
+                          </select>
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                        <span className="text-slate-400 font-bold">:</span>
+                        <div className="relative flex-1">
+                          <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <select
+                            value={rideTimeMinute}
+                            onChange={(e) => setRideTimeMinute(e.target.value)}
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-8 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
+                          >
+                            {['00', '15', '30', '45'].map(m => (
+                              <option key={m} value={m}>{m}</option>
+                            ))}
+                          </select>
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+                        <div className="relative flex-1">
+                          <select
+                            value={rideTimeAmPm}
+                            onChange={(e) => setRideTimeAmPm(e.target.value)}
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 px-3 pr-7 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
+                          >
+                            <option value="AM">AM</option>
+                            <option value="PM">PM</option>
+                          </select>
+                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2049,39 +2100,52 @@ export default function CustomerDashboard() {
 
                   </AnimatePresence>
                   
-                  {tripType !== 'Car Renting' && tripType !== 'Wedding' && (
-                    <div className="pt-2">
-                      <label htmlFor="rideType" className="block text-xs font-semibold mb-2 text-gray-900/50 tracking-wider uppercase">Ride Type</label>
-                      <select
-                        id="rideType"
-                        required
-                        value={rideType}
-                        onChange={(e) => setRideType(e.target.value)}
-                        onFocus={handleInputFocus}
-                        className="mt-1 block w-full bg-white dark:bg-[#0a0f12] border border-gray-200 border-opacity-50 dark:border-white/10 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-4 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm appearance-none text-left"
-                      >
-                        <option value="Intercity" className="bg-white text-gray-900">Intercity</option>
-                        <option value="Airport Transfer" className="bg-white text-gray-900">Airport Transfer</option>
-                        <option value="Other" className="bg-white text-gray-900">Other</option>
-                      </select>
-                    </div>
-                  )}
-
                   {tripType !== 'Car Renting' && (
-                    <div className="space-y-4 pt-2">
-                      <div>
-                        <label htmlFor="numberOfPeople" className="block text-xs font-semibold mb-2 text-gray-900/50 tracking-wider uppercase">Number of People</label>
-                        <input
-                          type="number"
-                          id="numberOfPeople"
-                          required
-                          min="1"
-                          max="50"
-                          value={numberOfPeople}
-                          onChange={(e) => setNumberOfPeople(e.target.value === '' ? '' : parseInt(e.target.value))}
-                          onFocus={handleInputFocus}
-                          className="mt-1 block w-full bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-4 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm"
-                        />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {tripType !== 'Wedding' && (
+                        <div>
+                          <label htmlFor="rideType" className="flex items-center gap-1.5 text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">
+                            <Car className="w-3.5 h-3.5 text-blue-600" />
+                            Ride Type
+                          </label>
+                          <div className="relative">
+                            <Car className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <select
+                              id="rideType"
+                              required
+                              value={rideType}
+                              onChange={(e) => setRideType(e.target.value)}
+                              onFocus={handleInputFocus}
+                              className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-9 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium appearance-none text-left"
+                            >
+                              <option value="Intercity">Intercity</option>
+                              <option value="Airport Transfer">Airport Transfer</option>
+                              <option value="Other">Other</option>
+                            </select>
+                            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={tripType === 'Wedding' ? 'md:col-span-2' : ''}>
+                        <label htmlFor="numberOfPeople" className="flex items-center gap-1.5 text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">
+                          <Users className="w-3.5 h-3.5 text-blue-600" />
+                          Number of People
+                        </label>
+                        <div className="relative">
+                          <Users className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="number"
+                            id="numberOfPeople"
+                            required
+                            min="1"
+                            max="50"
+                            value={numberOfPeople}
+                            onChange={(e) => setNumberOfPeople(e.target.value === '' ? '' : parseInt(e.target.value))}
+                            onFocus={handleInputFocus}
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
+                          />
+                        </div>
                       </div>
                     </div>
                   )}
@@ -2299,23 +2363,8 @@ export default function CustomerDashboard() {
                       )}
 
                       {/* Wizard Navigation */}
-                      <div className="flex justify-between pt-6 border-t border-gray-200 border-opacity-50 mt-8">
-                        {bookingStep > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBookingStep(bookingStep - 1);
-                              if (bookingStep === 2) setIsSheetExpanded(false);
-                            }}
-                            className={`flex items-center px-4 py-2 text-sm font-medium rounded-xl transition-all ${
-                              'text-gray-900/70 hover:text-gray-900 hover:bg-white/10 active:scale-95'
-                            }`}
-                          >
-                            <ChevronLeft className="w-4 h-4 mr-1" /> Back
-                          </button>
-                        ) : <div></div>}
-                        
-                        {bookingStep < 3 && (
+                      <div className="pt-2">
+                        {bookingStep === 1 ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -2323,14 +2372,47 @@ export default function CustomerDashboard() {
                               if (btn) btn.click();
                             }}
                             disabled={isNextDisabled}
-                            className={`flex items-center px-8 py-3 text-sm font-medium rounded-2xl text-gray-900 transition-all transform active:scale-95 ${
-                              isNextDisabled 
-                                ? 'bg-white/5 text-gray-900/30 cursor-not-allowed border border-gray-200 border-opacity-50' 
-                                : 'bg-indigo-600 hover:bg-indigo-500 shadow-[0_0_30px_rgba(99,102,241,0.3)] border border-indigo-400/30'
+                            className={`w-full flex items-center justify-center gap-2.5 px-8 py-3.5 text-base font-semibold rounded-2xl text-white transition-all transform active:scale-[0.99] cursor-pointer ${
+                              isNextDisabled
+                                ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                : 'bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:via-indigo-700 hover:to-purple-700 shadow-lg shadow-blue-600/30'
                             }`}
                           >
-                            Next <ChevronRight className="w-4 h-4 ml-1" />
+                            <Car className="w-5 h-5" />
+                            <span>Find Ride</span>
+                            <ArrowRight className="w-5 h-5" />
                           </button>
+                        ) : (
+                          <div className="flex justify-between pt-5 border-t border-slate-100 mt-4">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBookingStep(bookingStep - 1);
+                                if (bookingStep === 2) setIsSheetExpanded(false);
+                              }}
+                              className="flex items-center px-4 py-2.5 text-sm font-semibold rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all active:scale-95 cursor-pointer"
+                            >
+                              <ChevronLeft className="w-4 h-4 mr-1" /> Back
+                            </button>
+
+                            {bookingStep < 3 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const btn = document.getElementById('hidden-next-btn');
+                                  if (btn) btn.click();
+                                }}
+                                disabled={isNextDisabled}
+                                className={`flex items-center gap-2 px-7 py-3 text-sm font-semibold rounded-2xl text-white transition-all transform active:scale-95 cursor-pointer ${
+                                  isNextDisabled
+                                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                    : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-md shadow-blue-600/25'
+                                }`}
+                              >
+                                Next <ChevronRight className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
                         )}
                         <button id="hidden-next-btn" type="submit" className="hidden"></button>
                       </div>
@@ -2340,9 +2422,9 @@ export default function CustomerDashboard() {
             </div>
           ) : (
             <div className="max-w-5xl mx-auto">
-              <div className="flex justify-between items-center mb-6">
+              <div className="flex justify-between items-center mb-5">
                 <div className="flex items-center gap-3">
-                  <h3 className="text-2xl font-bold text-gray-900 tracking-tight">My Bookings</h3>
+                  <h3 className="text-base font-bold text-slate-800 tracking-tight">Recent &amp; Upcoming Rides</h3>
                   <button 
                     onClick={() => {
                       setLoading(true);
@@ -2642,10 +2724,62 @@ export default function CustomerDashboard() {
               </div>
             </div>
           )}
+              </div>
+            </div>
+
+            {/* Right Floating Feature Stack (Desktop XL) */}
+            <div className="hidden xl:flex flex-col gap-4 w-56 shrink-0">
+              <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg shadow-blue-950/10 border border-white flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-500/25">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div className="leading-tight">
+                  <p className="text-sm font-bold text-slate-900">Safe &amp; Secure</p>
+                  <p className="text-xs font-medium text-slate-500">Travel</p>
+                </div>
+              </div>
+
+              <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg shadow-blue-950/10 border border-white flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-500/25">
+                  <Headphones className="w-5 h-5" />
+                </div>
+                <div className="leading-tight">
+                  <p className="text-sm font-bold text-slate-900">24/7 Customer</p>
+                  <p className="text-xs font-medium text-slate-500">Support</p>
+                </div>
+              </div>
+
+              <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg shadow-blue-950/10 border border-white flex items-center gap-3.5">
+                <div className="w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-500/25">
+                  <Tag className="w-5 h-5" />
+                </div>
+                <div className="leading-tight">
+                  <p className="text-sm font-bold text-slate-900">Best Prices</p>
+                  <p className="text-xs font-medium text-slate-500">Always</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        {/* Bottom Blue Wave & City Skyline Accent */}
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 hidden sm:block overflow-hidden">
+          <svg
+            viewBox="0 0 1440 120"
+            className="w-full h-20 md:h-24 text-blue-600/90"
+            preserveAspectRatio="none"
+          >
+            <path
+              fill="currentColor"
+              fillOpacity="0.16"
+              d="M720,90 L720,52 L736,52 L736,68 L748,68 L748,40 L768,40 L768,60 L784,60 L784,28 L806,28 L806,58 L822,58 L822,45 L846,45 L846,70 L862,70 L862,36 L888,36 L888,66 L904,66 L904,48 L924,48 L924,72 L948,72 L948,32 L970,32 L970,62 L992,62 L992,46 L1018,46 L1018,74 L1042,74 L1042,50 L1068,50 L1068,78 L1100,78 L1100,60 L1130,60 L1130,85 L1440,85 L1440,120 L720,120 Z"
+            />
+            <path
+              fill="currentColor"
+              d="M0,78 C240,115 520,55 860,88 C1120,112 1310,92 1440,68 L1440,120 L0,120 Z"
+            />
+          </svg>
         </div>
-        </div>
-        </div>
-      </motion.div>
 
     {/* Cancel Modal */}
       <AnimatePresence>
@@ -2962,34 +3096,34 @@ export default function CustomerDashboard() {
       </motion.div>
 
       {/* Mobile Bottom Navigation */}
-      <div className="sm:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-[#060608]/90 backdrop-blur-xl border-t border-gray-200 dark:border-white/10 flex justify-around items-center p-3 z-50 overflow-hidden pb-safe">
+      <div className="sm:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-blue-100 flex justify-around items-center p-2.5 z-50 overflow-hidden shadow-[0_-4px_20px_rgba(37,99,235,0.08)]">
         <button
           onClick={() => setActiveTab('dashboard')}
-          className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            activeTab === 'dashboard' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+          className={`flex flex-col items-center justify-center w-20 h-12 rounded-xl transition-all ${
+            activeTab === 'dashboard' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <Home className={`w-5 h-5 mb-1 ${activeTab === 'dashboard' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
+          <Home className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] tracking-wide">Book</span>
         </button>
 
         <button
           onClick={() => setActiveTab('bookings')}
-          className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            activeTab === 'bookings' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+          className={`flex flex-col items-center justify-center w-20 h-12 rounded-xl transition-all ${
+            activeTab === 'bookings' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <List className={`w-5 h-5 mb-1 ${activeTab === 'bookings' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
-          <span className="text-[10px] tracking-wide">Rides</span>
+          <List className="w-5 h-5 mb-0.5" />
+          <span className="text-[10px] tracking-wide">My Bookings</span>
         </button>
 
         <button
           onClick={() => setActiveTab('profile')}
-          className={`flex flex-col items-center justify-center w-16 h-12 rounded-xl transition-all ${
-            activeTab === 'profile' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'
+          className={`flex flex-col items-center justify-center w-20 h-12 rounded-xl transition-all ${
+            activeTab === 'profile' ? 'text-blue-600 font-bold bg-blue-50' : 'text-slate-500 hover:text-slate-900'
           }`}
         >
-          <User className={`w-5 h-5 mb-1 ${activeTab === 'profile' ? 'fill-indigo-100 dark:fill-indigo-900/30' : ''}`} />
+          <User className="w-5 h-5 mb-0.5" />
           <span className="text-[10px] tracking-wide">Profile</span>
         </button>
       </div>

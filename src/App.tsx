@@ -15,6 +15,8 @@ const AdminLogin = React.lazy(() => import('./pages/AdminLogin'));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const StaffLogin = React.lazy(() => import('./pages/StaffLogin'));
 const StaffDashboard = React.lazy(() => import('./pages/StaffDashboard'));
+const DriverLogin = React.lazy(() => import('./pages/DriverLogin'));
+const DriverDashboard = React.lazy(() => import('./pages/DriverDashboard'));
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
 const TermsOfService = React.lazy(() => import('./pages/TermsOfService'));
 
@@ -71,6 +73,14 @@ function AppRoutes() {
           <Route path="/dashboard/staff" element={
             <ProtectedRoute allowedRoles={['staff']}>
               <PageTransition><StaffDashboard /></PageTransition>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/driver" element={<PageTransition><DriverLogin /></PageTransition>} />
+          <Route path="/driver/login" element={<Navigate to="/driver" replace />} />
+          <Route path="/dashboard/driver" element={
+            <ProtectedRoute allowedRoles={['driver']}>
+              <PageTransition><DriverDashboard /></PageTransition>
             </ProtectedRoute>
           } />
           
