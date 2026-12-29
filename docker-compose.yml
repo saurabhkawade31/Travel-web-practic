@@ -1,6 +1,8 @@
 services:
   web:
     build: .
-    image: travel
+    image: saurabjkawde31/travel:latest
+    env_file: .env
+    restart: unless-stopped
     ports:
       - "3000:3000"
