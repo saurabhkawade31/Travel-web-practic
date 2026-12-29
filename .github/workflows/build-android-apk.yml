@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "EC2 Backend URL (e.g. https://yuvrajtravels.duckdns.org or http://<EC2-IP>:3000)"
+        description: "EC2 Backend URL (e.g. http://3.25.173.9:3000 or https://yuvrajtravels.duckdns.org)"
         required: true
-        default: "https://yuvrajtravels.duckdns.org"
+        default: "http://3.25.173.9:3000"
   push:
     branches:
       - main
@@ -50,7 +50,7 @@ jobs:
 
       - name: Build web assets for Android
         env:
-          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || 'https://yuvrajtravels.duckdns.org' }}
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || 'http://3.25.173.9:3000' }}
         run: npm run build
 
       - name: Setup Gradle cache

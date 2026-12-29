@@ -3,7 +3,7 @@ const config = {
   appName: 'YuvRaj Travels',
   webDir: 'dist',
   server: {
-    androidScheme: 'https',
+    androidScheme: 'http',
     cleartext: true,
   },
   android: {
