@@ -1,0 +1,19 @@
+{
+  "name": "YuvRaj Tours & Travels",
+  "short_name": "YuvRaj Travels",
+  "description": "Book cabs, intercity trips, wedding fleets, and airport transfers with live tracking.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0a0f12",
+  "theme_color": "#4F46E5",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

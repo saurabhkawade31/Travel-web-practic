@@ -1,8 +1,48 @@
 services:
   web:
-    build: .
-    image: saurabjkawde31/travel:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+    image: ${DOCKER_IMAGE:-saurabjkawde31/travel}:${IMAGE_TAG:-latest}
+    container_name: travel-booking-app
     env_file: .env
-    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-3000}:3000"
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge

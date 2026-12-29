@@ -1,8 +1,15 @@
 import { io } from 'socket.io-client';
 
-const API_URL = '/api';
+const rawBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || '';
+export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
+export const API_URL = `${API_BASE_URL}/api`;
 
-export const socket = io();
+export const apiUrl = (path: string) =>
+  `${API_BASE_URL}${path.startsWith('/') ? path : `/${path}`}`;
+
+export const socket = API_BASE_URL
+  ? io(API_BASE_URL, { transports: ['websocket', 'polling'] })
+  : io();
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem('token');

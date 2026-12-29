@@ -2,7 +2,7 @@ import { logger } from '../lib/logger';
 import React, { useState, useEffect, useMemo } from 'react';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
-import { api, socket } from '../lib/api';
+import { api, socket, apiUrl } from '../lib/api';
 import { validateEmail, validateName, validatePhone, parseRideDate, safeFormatDate } from '../lib/validation';
 import { format } from 'date-fns';
 import { motion, AnimatePresence, useMotionValue, useTransform, useSpring, useDragControls } from 'motion/react';
@@ -465,7 +465,7 @@ export default function CustomerDashboard() {
           return;
         }
         try {
-          const res = await fetch(`/api/location?q=${encodeURIComponent(input)}&rideType=${encodeURIComponent(currentRideType)}`);
+          const res = await fetch(apiUrl(`/api/location?q=${encodeURIComponent(input)}&rideType=${encodeURIComponent(currentRideType)}`));
           if (res.ok) {
             const data = await res.json();
             setter(data);
