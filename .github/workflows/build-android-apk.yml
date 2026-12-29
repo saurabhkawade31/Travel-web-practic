@@ -53,6 +53,9 @@ jobs:
           VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || 'https://yuvrajtravels.duckdns.org' }}
         run: npm run build
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Generate and sync Capacitor Android project
         run: |
           npx cap add android
@@ -60,12 +63,14 @@ jobs:
           grep -q 'usesCleartextTraffic' android/app/src/main/AndroidManifest.xml || \
             sed -i 's/<application /<application android:usesCleartextTraffic="true" /' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+          # Use Google's Maven Central mirror first to avoid GitHub Actions runner IP 429 rate limits
+          grep -rl 'mavenCentral()' android/ | xargs -r sed -i 's|mavenCentral()|maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }\n        mavenCentral()|g'
 
       - name: Build Debug APK
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon --max-workers=2
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
