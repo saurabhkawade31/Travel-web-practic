@@ -94,11 +94,10 @@ function MapUpdater({
           duration: 0.4,
         });
       } else {
-        const bottomPadding = isSheetExpanded ? 80 : 40;
         map.fitBounds(bounds, {
-          paddingTopLeft: [40, 80],
-          paddingBottomRight: [40, bottomPadding],
-          maxZoom: 12,
+          paddingTopLeft: [90, 90],
+          paddingBottomRight: [90, 90],
+          maxZoom: 11,
           animate: true,
           duration: 0.4,
         });
@@ -173,8 +172,8 @@ export default function InteractiveMap({
     };
   }, [points]);
 
-  // Fast, bright Carto Voyager vector-styled raster tiles
-  const tileUrl = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+  // Standard OpenStreetMap tiles (free, no API key required, shows villages & roads clearly)
+  const tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   return (
     <div className="h-full w-full z-0">

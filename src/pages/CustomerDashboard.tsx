@@ -7,7 +7,6 @@ import { validateEmail, validateName, validatePhone, parseRideDate, safeFormatDa
 import { format } from 'date-fns';
 import { motion, AnimatePresence, useMotionValue, useTransform, useSpring, useDragControls } from 'motion/react';
 import { CheckCircle, Calendar, Clock, Car, Users, MapPin, Grid, RefreshCw, Info, ChevronDown, ChevronUp, CreditCard, ChevronRight, ChevronLeft, Moon, Sun, Crown, Star, Shield, Radar, Snowflake, ArrowUpDown, Home, List, User, ArrowLeftRight, Palmtree, KeyRound, Heart, ShieldCheck, Headphones, Tag, ArrowRight, Plane } from 'lucide-react';
-import heroLandmarksBanner from '../assets/images/hero-landmarks-banner.jpg';
 import travelRoadCard from '../assets/images/travel-road-card.jpg';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import debounce from 'lodash.debounce';
@@ -1408,41 +1407,33 @@ export default function CustomerDashboard() {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="min-h-[100dvh] w-full bg-[#EFF6FF] text-slate-900 relative overflow-x-hidden flex flex-col"
+        className="min-h-[100dvh] w-full bg-[#E8F1FA] text-slate-900 relative overflow-x-hidden flex flex-col"
       >
-        {/* Interactive Map Backdrop */}
-        <div className="fixed inset-0 z-0 w-full h-full pt-16 opacity-85 pointer-events-none sm:pointer-events-auto">
+        {/* Full-Screen OpenStreetMap Backdrop Behind Booking Card */}
+        <div className="fixed inset-0 z-0 w-full h-full pt-16 opacity-100 pointer-events-auto">
           <InteractiveMap
             fromLocation={previewFromLocation}
             toLocation={previewToLocation}
             destinations={previewDestinations}
             isSheetExpanded={isSheetExpanded}
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#DBEAFE]/65 via-transparent to-[#EFF6FF]/75 pointer-events-none" />
         </div>
 
         {/* Sticky Top Navbar */}
         <Navbar />
 
-        {/* Scenic Hero Banner with Landmarks & Centered Greeting */}
-        <section className="relative z-10 w-full h-52 sm:h-60 md:h-64 overflow-hidden flex items-start justify-center border-b border-blue-100/70 bg-gradient-to-b from-[#BAE6FD] via-[#E0F2FE] to-[#EFF6FF]">
-          <img
-            src={heroLandmarksBanner}
-            alt="Travel landmarks and airplane"
-            className="absolute inset-0 w-full h-full object-cover object-bottom select-none pointer-events-none"
-          />
-          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#EFF6FF]/85 to-transparent pointer-events-none" />
-
-          <div className="relative z-10 text-center px-4 pt-5 sm:pt-7 max-w-2xl mx-auto">
-            <h1 className="text-3xl sm:text-4xl md:text-[42px] font-extrabold tracking-tight text-slate-900 leading-tight drop-shadow-[0_2px_10px_rgba(255,255,255,0.9)]">
+        {/* Compact Floating Greeting Over Map */}
+        <section className="relative z-10 w-full pt-5 pb-16 sm:pt-7 sm:pb-20 flex items-center justify-center pointer-events-none">
+          <div className="text-center px-5 py-2.5 rounded-3xl bg-white/75 backdrop-blur-md border border-white/80 shadow-sm max-w-xl mx-4">
+            <h1 className="text-2xl sm:text-3xl md:text-[38px] font-extrabold tracking-tight text-slate-900 leading-tight">
               {greetingData.prefix}{' '}
               <span className="text-blue-600 capitalize">{greetingData.name}</span>
             </h1>
-            <p className="mt-1 text-base sm:text-lg font-semibold text-slate-700 drop-shadow-[0_1px_6px_rgba(255,255,255,0.9)]">
+            <p className="mt-1 text-sm sm:text-base font-semibold text-slate-700">
               {greetingData.sub}
             </p>
             <svg
-              className="mx-auto mt-1 w-36 h-3 text-blue-600/80"
+              className="mx-auto mt-1 w-32 h-2.5 text-blue-600/80"
               viewBox="0 0 160 12"
               fill="none"
             >
@@ -1482,7 +1473,7 @@ export default function CustomerDashboard() {
             {/* Center Floating Main Card */}
             <div
               id="bottom-sheet-container"
-              className={`relative w-full ${activeTab === 'dashboard' ? 'max-w-[1060px]' : 'max-w-[820px]'} bg-white/95 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white p-5 sm:p-8`}
+              className="relative w-full max-w-[760px] bg-white/88 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white/90 p-5 sm:p-8"
             >
               <AnimatePresence>
                 {bookingLoading && <ConciergeLoading />}
@@ -1652,37 +1643,7 @@ export default function CustomerDashboard() {
               </div>
             </div>
           ) : activeTab === 'dashboard' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Live Route & Fleet Map Panel (Visible on Mobile & Desktop) */}
-              <div className="lg:col-span-5 lg:order-2 flex flex-col">
-                <div className="relative h-52 sm:h-60 lg:h-full lg:min-h-[430px] w-full rounded-2xl overflow-hidden border border-blue-100 shadow-inner bg-sky-50">
-                  <InteractiveMap
-                    fromLocation={previewFromLocation}
-                    toLocation={previewToLocation}
-                    destinations={previewDestinations}
-                    compact
-                  />
-                  <div className="pointer-events-none absolute top-3 left-3 z-[400] flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full shadow-md border border-blue-100">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="text-[11px] font-bold text-slate-800">
-                      {previewFromLocation && previewToLocation
-                        ? 'Live Route & Car'
-                        : previewFromLocation
-                          ? `Pinned: ${previewFromLocation.primaryText || previewFromLocation.city || previewFromLocation.displayName.split(',')[0]}`
-                          : 'Live Fleet Map'}
-                    </span>
-                  </div>
-                  {estimatedKM > 0 && tripType !== 'Car Renting' && (
-                    <div className="pointer-events-none absolute bottom-3 left-3 z-[400] bg-blue-600/95 text-white px-3.5 py-1.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-1.5">
-                      <Car className="w-3.5 h-3.5" />
-                      <span>~{estimatedKM} km</span>
-                      {estimatedPrice > 0 && <span>&bull; From ₹{estimatedPrice}</span>}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="lg:col-span-7 lg:order-1 flex flex-col gap-5">
+            <div className="flex flex-col gap-5">
                 {/* Stepper Indicator shown on Step 2 and Step 3 */}
                 {bookingStep > 1 && (
                   <div className="flex items-center justify-between bg-blue-50/80 border border-blue-100 rounded-2xl px-4 py-2.5">
@@ -2070,11 +2031,11 @@ export default function CustomerDashboard() {
                       </div>
                       <div className="flex gap-2 items-center">
                         <div className="relative flex-1">
-                          <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <select
+                            aria-label="Departure Hour"
                             value={rideTimeHour}
                             onChange={(e) => setRideTimeHour(e.target.value)}
-                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-8 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-3 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
                           >
                             {Array.from({ length: 12 }, (_, i) => i + 1).map(h => (
                               <option key={h} value={h.toString().padStart(2, '0')}>{h.toString().padStart(2, '0')}</option>
@@ -2084,11 +2045,11 @@ export default function CustomerDashboard() {
                         </div>
                         <span className="text-slate-400 font-bold">:</span>
                         <div className="relative flex-1">
-                          <Clock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <select
+                            aria-label="Departure Minute"
                             value={rideTimeMinute}
                             onChange={(e) => setRideTimeMinute(e.target.value)}
-                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-8 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-3 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
                           >
                             {['00', '15', '30', '45'].map(m => (
                               <option key={m} value={m}>{m}</option>
@@ -2098,9 +2059,10 @@ export default function CustomerDashboard() {
                         </div>
                         <div className="relative flex-1">
                           <select
+                            aria-label="Departure AM or PM"
                             value={rideTimeAmPm}
                             onChange={(e) => setRideTimeAmPm(e.target.value)}
-                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 px-3 pr-7 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
+                            className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-2.5 pr-6 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-semibold appearance-none text-center"
                           >
                             <option value="AM">AM</option>
                             <option value="PM">PM</option>
@@ -2607,7 +2569,6 @@ export default function CustomerDashboard() {
                     </motion.form>
                 </AnimatePresence>
               </div>
-              </div>
             </div>
           ) : (
             <div className="max-w-5xl mx-auto">
@@ -2950,25 +2911,6 @@ export default function CustomerDashboard() {
             </div>
           </div>
         </main>
-
-        {/* Bottom Blue Wave & City Skyline Accent */}
-        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-10 hidden sm:block overflow-hidden">
-          <svg
-            viewBox="0 0 1440 120"
-            className="w-full h-20 md:h-24 text-blue-600/90"
-            preserveAspectRatio="none"
-          >
-            <path
-              fill="currentColor"
-              fillOpacity="0.16"
-              d="M720,90 L720,52 L736,52 L736,68 L748,68 L748,40 L768,40 L768,60 L784,60 L784,28 L806,28 L806,58 L822,58 L822,45 L846,45 L846,70 L862,70 L862,36 L888,36 L888,66 L904,66 L904,48 L924,48 L924,72 L948,72 L948,32 L970,32 L970,62 L992,62 L992,46 L1018,46 L1018,74 L1042,74 L1042,50 L1068,50 L1068,78 L1100,78 L1100,60 L1130,60 L1130,85 L1440,85 L1440,120 L720,120 Z"
-            />
-            <path
-              fill="currentColor"
-              d="M0,78 C240,115 520,55 860,88 C1120,112 1310,92 1440,68 L1440,120 L0,120 Z"
-            />
-          </svg>
-        </div>
 
     {/* Cancel Modal */}
       <AnimatePresence>
