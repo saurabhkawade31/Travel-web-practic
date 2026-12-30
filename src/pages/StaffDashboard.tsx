@@ -63,7 +63,7 @@ export default function StaffDashboard() {
   const fetchBookings = async (forceRefresh: boolean = false) => {
     setLoading(true);
     try {
-      const data = await api.getBookings(undefined, false, forceRefresh);
+      const data = await api.getBookings(undefined, false, forceRefresh, 1, 500);
       setBookings(data);
     } catch (error) {
       logger.error('Failed to fetch bookings:', error);
@@ -298,23 +298,23 @@ export default function StaffDashboard() {
                   </div>
 
                   {/* Desktop View (Table) */}
-                  <div className="hidden lg:block overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                  <div className="hidden lg:block w-full overflow-x-auto pb-2">
                     <table className="min-w-full divide-y divide-gray-200">
                       <thead className="bg-gray-50">
                         <tr>
-                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Customer
                           </th>
-                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Phone
                           </th>
-                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                            Route & Date
+                          <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Route &amp; Date
                           </th>
-                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Ride Status
                           </th>
-                          <th scope="col" className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                             Payment Status
                           </th>
                         </tr>
@@ -322,10 +322,10 @@ export default function StaffDashboard() {
                       <tbody className="bg-white divide-y divide-gray-200">
                         {filteredBookings.map((booking) => (
                           <tr key={booking.id} className="hover:bg-gray-50">
-                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                            <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                               {booking.userName}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                            <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500">
                               {booking.userPhone ? (
                                 <div className="flex items-center gap-2">
                                   <a href={`tel:${booking.userPhone}`} className="text-indigo-600 hover:text-indigo-900">
@@ -344,8 +344,8 @@ export default function StaffDashboard() {
                                 'N/A'
                               )}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="text-sm text-gray-900">
+                            <td className="px-4 py-4 max-w-[300px]">
+                              <div className="text-sm text-gray-900 break-words">
                                 {booking.tripType === 'Car Renting'
                                   ? `Car Rental: ${booking.numberOfDays} days, ${booking.numberOfCars} cars`
                                   : booking.tripType === 'Tour' 
@@ -363,11 +363,11 @@ export default function StaffDashboard() {
                                 </div>
                               )}
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            <td className="px-4 py-4 whitespace-nowrap">
                               <select
                                 value={booking.rideStatus}
                                 onChange={(e) => handleUpdateStatus(booking.id, 'rideStatus', e.target.value)}
-                                className={`mt-1 block w-full min-w-[130px] pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md ${getStatusColor(booking.rideStatus)}`}
+                                className={`mt-1 block w-full min-w-[132px] pl-3 pr-8 py-1.5 text-sm border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 rounded-md ${getStatusColor(booking.rideStatus)}`}
                                 disabled={!['Assigned', 'Confirmed', 'Ongoing', 'Completed'].includes(booking.rideStatus) || (booking.rideStatus === 'Completed' && booking.paymentStatus === 'Paid')}
                               >
                                 {!['Ongoing', 'Completed'].includes(booking.rideStatus) && (
@@ -377,7 +377,7 @@ export default function StaffDashboard() {
                                 <option className="bg-white text-gray-900" value="Completed">Completed</option>
                               </select>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            <td className="px-4 py-4 whitespace-nowrap">
                               <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${getPaymentColor(booking.paymentStatus)}`}>
                                 {booking.paymentStatus}
                               </span>
