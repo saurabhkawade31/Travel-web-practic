@@ -4,8 +4,10 @@ const API_URL = '/api';
 
 export const socket = io();
 
+const getAuthToken = () => sessionStorage.getItem('token') || localStorage.getItem('token');
+
 const getAuthHeaders = () => {
-  const token = localStorage.getItem('token');
+  const token = getAuthToken();
   return {
     'Content-Type': 'application/json',
     ...(token ? { 'Authorization': `Bearer ${token}` } : {})
@@ -21,7 +23,10 @@ export const api = {
     });
     if (!res.ok) throw new Error(await res.text());
     const result = await res.json();
-    if (result.token) localStorage.setItem('token', result.token);
+    if (result.token) {
+      sessionStorage.setItem('token', result.token);
+      localStorage.removeItem('token');
+    }
     return result;
   },
 
@@ -33,7 +38,10 @@ export const api = {
     });
     if (!res.ok) throw new Error(await res.text());
     const result = await res.json();
-    if (result.token) localStorage.setItem('token', result.token);
+    if (result.token) {
+      sessionStorage.setItem('token', result.token);
+      localStorage.removeItem('token');
+    }
     return result;
   },
 
@@ -58,6 +66,7 @@ export const api = {
   },
 
   logout() {
+    sessionStorage.removeItem('token');
     localStorage.removeItem('token');
   },
 
@@ -116,8 +125,31 @@ export const api = {
   },
 
   async downloadMonthlyReport() {
-    const token = localStorage.getItem('token');
-    window.open(`${API_URL}/reports/monthly?token=${token}`, '_blank');
+    const token = getAuthToken();
+    const res = await fetch(`${API_URL}/reports/monthly`, {
+      headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      let errMsg = 'Failed to download report';
+      try {
+        const errData = await res.json();
+        errMsg = errData.error || errMsg;
+      } catch {}
+      alert(`${errMsg} (Please log in as Admin in this tab again.)`);
+      return;
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const opened = window.open(blobUrl, '_blank');
+    if (!opened) {
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = 'monthly_report.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
   },
 
   async getRevenueLogs(forceRefresh?: boolean, page: number = 1, limit: number = 50) {

@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import ProfileSection from '../components/ProfileSection';
 import { api, socket } from '../lib/api';
 import { validateEmail, validateName, validatePhone, validateVehicleNumber, parseRideDate, safeFormatDate } from '../lib/validation';
+import { openWhatsAppBookingNotification } from '../lib/whatsapp';
 import { format } from 'date-fns';
 import {
   Download,
@@ -31,6 +32,7 @@ import {
   Phone,
   Mail,
   Search,
+  MessageCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
@@ -240,6 +242,14 @@ export default function AdminDashboard() {
     try {
       await api.updateBooking(id, payload);
       console.log(`Successfully called api.updateBooking for ${field}`);
+      if (field === 'rideStatus' && value === 'Confirmed' && booking?.userPhone) {
+        toast.success('Booking confirmed! Send confirmation to customer on WhatsApp?', {
+          action: {
+            label: 'Send WhatsApp',
+            onClick: () => openWhatsAppBookingNotification({ ...booking, ...payload }),
+          },
+        });
+      }
     } catch (error) {
       logger.error('Failed to update booking:', error);
       toast.error('Failed to update booking status');
@@ -783,6 +793,17 @@ export default function AdminDashboard() {
                               <Eye className="w-3.5 h-3.5" />
                               View
                             </button>
+                            {booking.userPhone && (
+                              <button
+                                type="button"
+                                onClick={() => openWhatsAppBookingNotification(booking)}
+                                title={`Send WhatsApp update to ${booking.userPhone}`}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 shadow-sm transition-colors cursor-pointer"
+                              >
+                                <MessageCircle className="w-3.5 h-3.5" />
+                                Send
+                              </button>
+                            )}
                             {!['Completed', 'Cancelled'].includes(booking.rideStatus) && (
                               <button
                                 type="button"
@@ -1086,6 +1107,17 @@ export default function AdminDashboard() {
                                 <Eye className="w-3.5 h-3.5" />
                                 View
                               </button>
+                              {booking.userPhone && (
+                                <button
+                                  type="button"
+                                  onClick={() => openWhatsAppBookingNotification(booking)}
+                                  title={`Send WhatsApp update to ${booking.userPhone}`}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 shadow-sm transition-colors cursor-pointer"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  Send
+                                </button>
+                              )}
                               {!['Completed', 'Cancelled'].includes(booking.rideStatus) && (
                                 <button
                                   type="button"
@@ -1722,7 +1754,17 @@ export default function AdminDashboard() {
               )}
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap justify-end gap-2">
+              {viewBooking.userPhone && (
+                <button
+                  type="button"
+                  onClick={() => openWhatsAppBookingNotification(viewBooking)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  Send WhatsApp
+                </button>
+              )}
               {!['Completed', 'Cancelled'].includes(viewBooking.rideStatus) && (
                 <button
                   type="button"

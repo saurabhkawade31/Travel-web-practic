@@ -4,10 +4,11 @@ import Navbar from '../components/Navbar';
 import ProfileSection from '../components/ProfileSection';
 import { api, socket } from '../lib/api';
 import { parseRideDate, safeFormatDate } from '../lib/validation';
+import { openWhatsAppBookingNotification } from '../lib/whatsapp';
 import { format } from 'date-fns';
 import { motion } from 'motion/react';
 import { useSearchParams } from 'react-router-dom';
-import { RefreshCw, List, User, Car } from 'lucide-react';
+import { RefreshCw, List, User, Car, MessageCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { toast } from 'sonner';
 
@@ -254,11 +255,20 @@ export default function StaffDashboard() {
                         </div>
                         
                         <div className="flex items-center justify-between pt-2">
-                          <div className="text-sm text-gray-500">
+                          <div className="text-sm text-gray-500 flex items-center gap-2">
                             {booking.userPhone ? (
-                              <a href={`tel:${booking.userPhone}`} className="text-indigo-600 hover:text-indigo-900 flex items-center gap-1">
-                                📞 {booking.userPhone}
-                              </a>
+                              <>
+                                <a href={`tel:${booking.userPhone}`} className="text-indigo-600 hover:text-indigo-900 flex items-center gap-1">
+                                  📞 {booking.userPhone}
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => openWhatsAppBookingNotification(booking)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                                >
+                                  <MessageCircle className="w-3 h-3" /> Send
+                                </button>
+                              </>
                             ) : (
                               'N/A'
                             )}
@@ -317,9 +327,19 @@ export default function StaffDashboard() {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                               {booking.userPhone ? (
-                                <a href={`tel:${booking.userPhone}`} className="text-indigo-600 hover:text-indigo-900">
-                                  {booking.userPhone}
-                                </a>
+                                <div className="flex items-center gap-2">
+                                  <a href={`tel:${booking.userPhone}`} className="text-indigo-600 hover:text-indigo-900">
+                                    {booking.userPhone}
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => openWhatsAppBookingNotification(booking)}
+                                    title={`Send WhatsApp update to ${booking.userPhone}`}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                                  >
+                                    <MessageCircle className="w-3 h-3" /> Send
+                                  </button>
+                                </div>
                               ) : (
                                 'N/A'
                               )}

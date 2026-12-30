@@ -1028,6 +1028,17 @@ export default function CustomerDashboard() {
 
       const validDestinations = destinations.filter(d => d.trim() !== '');
       
+      const selectedCoords = availableRoutes[selectedRouteIndex]?.coordinates || [];
+      const sampledRouteCoords =
+        selectedCoords.length > 120
+          ? selectedCoords.filter((_, idx) => idx === 0 || idx === selectedCoords.length - 1 || idx % Math.ceil(selectedCoords.length / 120) === 0)
+          : selectedCoords;
+      const compactRouteGeometry = JSON.stringify(
+        sampledRouteCoords.map((pt: any) =>
+          Array.isArray(pt) ? [Number(pt[0].toFixed(4)), Number(pt[1].toFixed(4))] : pt
+        )
+      );
+
       const [newBooking] = await Promise.all([
         api.createBooking({
           userId: user.id,
@@ -1047,7 +1058,7 @@ export default function CustomerDashboard() {
           estimatedKM: tripType !== 'Car Renting' ? estimatedKM : 'N/A',
           suggestedVehicle: selectedVehicle,
           isAC,
-          routeGeometry: availableRoutes[selectedRouteIndex] ? JSON.stringify(availableRoutes[selectedRouteIndex].coordinates) : '[]',
+          routeGeometry: compactRouteGeometry.length <= 40000 ? compactRouteGeometry : '[]',
           weddingDetails: tripType === 'Wedding' ? { weddingDate, eventLocation, vehiclesRequired, decorationRequired } : undefined,
           airportDetails: rideType === 'Airport Transfer' ? { pickupType } : undefined,
           customRequirements: rideType === 'Other' ? customRequirements : undefined

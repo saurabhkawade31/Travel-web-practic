@@ -468,13 +468,29 @@ async function startServer() {
         }
       }
       
+      // Keep routeGeometry well below Google Sheets' 50,000-character cell limit
+      let safeRouteGeometry = '[]';
+      if (routeGeometry) {
+        try {
+          const parsed = typeof routeGeometry === 'string' ? JSON.parse(routeGeometry) : routeGeometry;
+          if (Array.isArray(parsed)) {
+            const step = parsed.length > 120 ? Math.ceil(parsed.length / 120) : 1;
+            const sampled = parsed.filter((_, idx) => idx === 0 || idx === parsed.length - 1 || idx % step === 0);
+            const json = JSON.stringify(sampled);
+            if (json.length <= 40000) safeRouteGeometry = json;
+          }
+        } catch {
+          safeRouteGeometry = '[]';
+        }
+      }
+
       const newBooking = {
         id,
         userId,
         userName,
         userEmail: userEmail || '',
-        fromLocation,
-        toLocation,
+        fromLocation: fromLocation || 'N/A',
+        toLocation: toLocation || 'N/A',
         rideDate: formattedDate,
         rideType: rideType || 'Other',
         numberOfPeople: numberOfPeople || 1,
@@ -490,7 +506,7 @@ async function startServer() {
         estimatedKM: estimatedKM || 'N/A',
         suggestedVehicle: suggestedVehicle || 'N/A',
         isAC: isAC ? 'Yes' : 'No',
-        routeGeometry: routeGeometry || '[]',
+        routeGeometry: safeRouteGeometry,
         weddingDetails: weddingDetails ? JSON.stringify(weddingDetails) : 'N/A',
         intercityDetails: intercityDetails ? JSON.stringify(intercityDetails) : 'N/A',
         airportDetails: airportDetails ? JSON.stringify(airportDetails) : 'N/A',
