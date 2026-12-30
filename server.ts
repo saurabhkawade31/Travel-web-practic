@@ -936,43 +936,259 @@ async function startServer() {
     if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
 
     try {
-      const sheet = doc.sheetsByTitle['Bookings'];
-      const rows = await getCachedRows('Bookings');
-      
-      const bookings = rows.map(r => ({
-        rideStatus: r.get('rideStatus'),
-        paymentStatus: r.get('paymentStatus'),
-        fareAmount: parseFloat(r.get('fareAmount') || '0')
-      }));
+      const rows = await getCachedRows('Bookings', true);
+      const validRows = rows.filter(r => r.get('id'));
+
+      const bookings = validRows.map(r => {
+        const fareAmount = parseFloat(r.get('fareAmount') || '0') || 0;
+        const refundAmount = parseFloat(r.get('refundAmount') || '0') || 0;
+        let destinationsText = '';
+        try {
+          const parsed = r.get('destinations') ? JSON.parse(r.get('destinations')) : null;
+          destinationsText = Array.isArray(parsed) ? parsed.join(' -> ') : (r.get('destinations') || '');
+        } catch {
+          destinationsText = r.get('destinations') || '';
+        }
+        const tripType = r.get('tripType') || 'One-way';
+        const fromLoc = (r.get('fromLocation') || '').split(',')[0].trim();
+        const toLoc = (r.get('toLocation') || '').split(',')[0].trim();
+        const routeLabel =
+          tripType === 'Car Renting'
+            ? `Car Rental (${r.get('numberOfDays') || 1}d)`
+            : tripType === 'Tour'
+              ? `${fromLoc} -> ${destinationsText.split(',')[0] || 'Tour'}`
+              : `${fromLoc} -> ${toLoc}`;
+
+        return {
+          id: r.get('id') || '',
+          userName: r.get('userName') || 'Customer',
+          routeLabel,
+          tripType,
+          rideDate: r.get('rideDate') || '',
+          rideStatus: r.get('rideStatus') || 'Pending',
+          paymentStatus: r.get('paymentStatus') || 'Not Paid',
+          fareAmount,
+          refundStatus: r.get('refundStatus') || 'No Refund',
+          refundAmount,
+          timestamp: r.get('timestamp') || '',
+        };
+      });
 
       const totalRides = bookings.length;
       const completedRides = bookings.filter(b => b.rideStatus === 'Completed').length;
       const pendingRides = bookings.filter(b => b.rideStatus === 'Pending').length;
       const confirmedRides = bookings.filter(b => b.rideStatus === 'Confirmed').length;
-      const totalRevenue = bookings.filter(b => b.paymentStatus === 'Paid').reduce((sum, b) => sum + b.fareAmount, 0);
+      const activeAssignedRides = bookings.filter(b => ['Assigned', 'Ongoing'].includes(b.rideStatus)).length;
+      const cancelledRides = bookings.filter(b => b.rideStatus === 'Cancelled').length;
 
-      const pdfDoc = new PDFDocument();
+      const grossPaid = bookings
+        .filter(b => b.paymentStatus === 'Paid')
+        .reduce((sum, b) => sum + b.fareAmount, 0);
+      const totalRefunded = bookings
+        .filter(b => b.refundStatus === 'Processed')
+        .reduce((sum, b) => sum + b.refundAmount, 0);
+      const netRevenue = Math.max(0, grossPaid - totalRefunded);
+      const pendingCollection = bookings
+        .filter(b => b.paymentStatus !== 'Paid' && b.rideStatus !== 'Cancelled')
+        .reduce((sum, b) => sum + b.fareAmount, 0);
+
+      const formatRs = (amt: number) =>
+        `Rs. ${amt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const formatShortDate = (raw: string) => {
+        if (!raw) return '-';
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return String(raw).slice(0, 10);
+        return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+      };
+
+      const pdfDoc = new PDFDocument({ size: 'A4', margin: 40 });
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', 'attachment; filename=monthly_report.pdf');
-      
+      res.setHeader('Content-Disposition', 'attachment; filename=YuvRaj_Monthly_Report.pdf');
       pdfDoc.pipe(res);
-      
-      pdfDoc.fontSize(25).text('YuvRaj Tour & Travelers', { align: 'center' });
-      pdfDoc.moveDown();
-      pdfDoc.fontSize(18).text('Monthly Revenue Report', { align: 'center' });
-      pdfDoc.moveDown();
-      
-      pdfDoc.fontSize(14).text(`Date Generated: ${new Date().toLocaleDateString()}`);
-      pdfDoc.moveDown();
-      
-      pdfDoc.text(`Total Rides: ${totalRides}`);
-      pdfDoc.text(`Completed Rides: ${completedRides}`);
-      pdfDoc.text(`Pending Rides: ${pendingRides}`);
-      pdfDoc.text(`Confirmed Rides: ${confirmedRides}`);
-      pdfDoc.moveDown();
-      
-      pdfDoc.fontSize(16).text(`Total Revenue: $${totalRevenue.toFixed(2)}`, { underline: true });
-      
+
+      const pageWidth = pdfDoc.page.width;
+      const contentWidth = pageWidth - 80;
+
+      // Branded Header Banner
+      pdfDoc.rect(0, 0, pageWidth, 108).fill('#0F2557');
+      pdfDoc.rect(0, 104, pageWidth, 4).fill('#2563EB');
+
+      pdfDoc
+        .fillColor('#FFFFFF')
+        .font('Helvetica-Bold')
+        .fontSize(21)
+        .text('YuvRaj Tour & Travelers', 40, 26);
+
+      pdfDoc
+        .fillColor('#93C5FD')
+        .font('Helvetica')
+        .fontSize(9.5)
+        .text('Explore  |  Travel  |  Discover', 40, 52)
+        .text('Kannad-Vaijapur Road, Chhatrapati Sambhajinagar (MH)  |  +91 8177882036', 40, 66);
+
+      pdfDoc
+        .fillColor('#FFFFFF')
+        .font('Helvetica-Bold')
+        .fontSize(12)
+        .text('MONTHLY REVENUE REPORT', 320, 30, { width: pageWidth - 360, align: 'right' });
+
+      const generatedOn = new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      pdfDoc
+        .fillColor('#BFDBFE')
+        .font('Helvetica')
+        .fontSize(8.5)
+        .text(`Generated: ${generatedOn} IST`, 320, 50, { width: pageWidth - 360, align: 'right' })
+        .text(`Total Records: ${totalRides}`, 320, 64, { width: pageWidth - 360, align: 'right' });
+
+      // KPI Summary Grid (2 rows x 3 cards)
+      const kpiCards = [
+        { label: 'TOTAL RIDES', value: String(totalRides), sub: `${bookings.filter(b => b.paymentStatus === 'Paid').length} Paid Bookings`, bg: '#EFF6FF', border: '#BFDBFE', color: '#1D4ED8' },
+        { label: 'COMPLETED RIDES', value: String(completedRides), sub: 'Successfully finished', bg: '#ECFDF5', border: '#A7F3D0', color: '#047857' },
+        { label: 'ACTIVE / ASSIGNED', value: String(activeAssignedRides), sub: `${pendingRides} Pending | ${confirmedRides} Confirmed`, bg: '#F5F3FF', border: '#DDD6FE', color: '#6D28D9' },
+        { label: 'CANCELLED RIDES', value: String(cancelledRides), sub: `Refunded: ${formatRs(totalRefunded)}`, bg: '#FEF2F2', border: '#FECACA', color: '#B91C1C' },
+        { label: 'PENDING COLLECTION', value: formatRs(pendingCollection), sub: 'Unpaid active rides', bg: '#FFFBEB', border: '#FDE68A', color: '#B45309' },
+        { label: 'NET REVENUE (INR)', value: formatRs(netRevenue), sub: `Gross: ${formatRs(grossPaid)}`, bg: '#0F2557', border: '#1E40AF', color: '#FFFFFF', dark: true },
+      ];
+
+      const gap = 10;
+      const cardW = (contentWidth - gap * 2) / 3;
+      const cardH = 66;
+      const startY = 128;
+
+      kpiCards.forEach((card, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3);
+        const x = 40 + col * (cardW + gap);
+        const y = startY + row * (cardH + gap);
+
+        pdfDoc.roundedRect(x, y, cardW, cardH, 8).fillAndStroke(card.bg, card.border);
+        pdfDoc
+          .fillColor(card.dark ? '#93C5FD' : '#64748B')
+          .font('Helvetica-Bold')
+          .fontSize(7.5)
+          .text(card.label, x + 12, y + 10, { width: cardW - 24 });
+
+        pdfDoc
+          .fillColor(card.color)
+          .font('Helvetica-Bold')
+          .fontSize(card.value.length > 12 ? 12.5 : 16)
+          .text(card.value, x + 12, y + 24, { width: cardW - 24 });
+
+        pdfDoc
+          .fillColor(card.dark ? '#CBD5E1' : '#64748B')
+          .font('Helvetica')
+          .fontSize(7.5)
+          .text(card.sub, x + 12, y + 48, { width: cardW - 24 });
+      });
+
+      // Trip Type Breakdown Strip
+      let cursorY = startY + cardH * 2 + gap + 18;
+      pdfDoc
+        .fillColor('#0F172A')
+        .font('Helvetica-Bold')
+        .fontSize(11)
+        .text('Trip Category Breakdown', 40, cursorY);
+
+      cursorY += 18;
+      const categories = ['One-way', 'Round-trip', 'Tour', 'Car Renting', 'Wedding'];
+      const catW = (contentWidth - 8 * 4) / 5;
+      categories.forEach((cat, idx) => {
+        const cx = 40 + idx * (catW + 8);
+        const count = bookings.filter(b => b.tripType === cat).length;
+        pdfDoc.roundedRect(cx, cursorY, catW, 34, 6).fillAndStroke('#F8FAFC', '#E2E8F0');
+        pdfDoc.fillColor('#475569').font('Helvetica').fontSize(7.5).text(cat, cx + 8, cursorY + 6, { width: catW - 16, align: 'center' });
+        pdfDoc.fillColor('#1E40AF').font('Helvetica-Bold').fontSize(11).text(String(count), cx + 8, cursorY + 17, { width: catW - 16, align: 'center' });
+      });
+
+      // Bookings Table
+      cursorY += 52;
+      pdfDoc
+        .fillColor('#0F172A')
+        .font('Helvetica-Bold')
+        .fontSize(11)
+        .text('Booking Summary', 40, cursorY);
+
+      cursorY += 16;
+
+      const drawTableHeader = (y: number) => {
+        pdfDoc.rect(40, y, contentWidth, 24).fill('#1E3A8A');
+        pdfDoc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(8);
+        pdfDoc.text('CUSTOMER', 48, y + 8, { width: 95 });
+        pdfDoc.text('ROUTE', 146, y + 8, { width: 155 });
+        pdfDoc.text('DATE', 306, y + 8, { width: 68 });
+        pdfDoc.text('STATUS', 378, y + 8, { width: 62 });
+        pdfDoc.text('PAYMENT', 444, y + 8, { width: 52 });
+        pdfDoc.text('FARE', 498, y + 8, { width: 52, align: 'right' });
+        return y + 24;
+      };
+
+      cursorY = drawTableHeader(cursorY);
+
+      const sortedBookings = [...bookings].sort(
+        (a, b) => new Date(b.timestamp || b.rideDate).getTime() - new Date(a.timestamp || a.rideDate).getTime()
+      );
+
+      if (sortedBookings.length === 0) {
+        pdfDoc.rect(40, cursorY, contentWidth, 28).fill('#F8FAFC');
+        pdfDoc.fillColor('#64748B').font('Helvetica').fontSize(9).text('No bookings recorded yet.', 48, cursorY + 9);
+        cursorY += 28;
+      } else {
+        sortedBookings.slice(0, 40).forEach((b, idx) => {
+          if (cursorY > 755) {
+            pdfDoc.addPage();
+            cursorY = 40;
+            cursorY = drawTableHeader(cursorY);
+          }
+          const rowBg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+          pdfDoc.rect(40, cursorY, contentWidth, 22).fill(rowBg);
+          pdfDoc.moveTo(40, cursorY + 22).lineTo(40 + contentWidth, cursorY + 22).strokeColor('#E2E8F0').lineWidth(0.5).stroke();
+
+          const statusColor =
+            b.rideStatus === 'Completed'
+              ? '#047857'
+              : b.rideStatus === 'Cancelled'
+                ? '#B91C1C'
+                : b.rideStatus === 'Ongoing'
+                  ? '#1D4ED8'
+                  : b.rideStatus === 'Pending'
+                    ? '#B45309'
+                    : '#4338CA';
+
+          pdfDoc.fillColor('#0F172A').font('Helvetica-Bold').fontSize(7.8).text(b.userName.slice(0, 18), 48, cursorY + 7, { width: 95, lineBreak: false });
+          pdfDoc.fillColor('#334155').font('Helvetica').fontSize(7.5).text(b.routeLabel.slice(0, 34), 146, cursorY + 7, { width: 155, lineBreak: false });
+          pdfDoc.fillColor('#475569').text(formatShortDate(b.rideDate), 306, cursorY + 7, { width: 68, lineBreak: false });
+          pdfDoc.fillColor(statusColor).font('Helvetica-Bold').text(b.rideStatus, 378, cursorY + 7, { width: 62, lineBreak: false });
+          pdfDoc.fillColor(b.paymentStatus === 'Paid' ? '#047857' : '#B91C1C').font('Helvetica').text(b.paymentStatus, 444, cursorY + 7, { width: 52, lineBreak: false });
+          pdfDoc.fillColor('#0F172A').font('Helvetica-Bold').text(`Rs. ${b.fareAmount.toFixed(0)}`, 498, cursorY + 7, { width: 52, align: 'right', lineBreak: false });
+
+          cursorY += 22;
+        });
+      }
+
+      // Footer
+      if (cursorY > 770) {
+        pdfDoc.addPage();
+        cursorY = 40;
+      }
+      const footerY = Math.min(785, cursorY + 18);
+      pdfDoc.moveTo(40, footerY).lineTo(40 + contentWidth, footerY).strokeColor('#CBD5E1').lineWidth(0.8).stroke();
+      pdfDoc
+        .fillColor('#64748B')
+        .font('Helvetica')
+        .fontSize(8)
+        .text('YuvRaj Tour & Travelers  |  Official Monthly Operations & Revenue Summary', 40, footerY + 8, {
+          width: contentWidth,
+          align: 'center',
+        });
+
       pdfDoc.end();
     } catch (error) {
       console.error(error);

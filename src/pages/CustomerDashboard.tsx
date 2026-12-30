@@ -13,6 +13,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import debounce from 'lodash.debounce';
 import InteractiveMap from '../components/InteractiveMap';
 import SlideToBookButton from '../components/SlideToBookButton';
+import { localLocations } from '../data/localLocations';
 import { toast } from 'sonner';
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
 
@@ -30,10 +31,10 @@ interface LocationData {
 }
 
 const AVAILABLE_VEHICLES = [
-  { name: 'Swift Dzire', capacity: 4, quantity: 1, lottieUrl: 'https://lottie.host/a3fc0f6f-20c3-434a-897e-34be96418de4/QxfkOjC2kd.lottie' },
-  { name: 'Ertiga', capacity: 7, quantity: 2, lottieUrl: 'https://lottie.host/75a3a692-ae50-4dc3-8012-e684598abb73/zzjksJNlHK.lottie' },
-  { name: 'Force Traveller (18 Seater)', capacity: 18, quantity: 1, lottieUrl: 'https://lottie.host/98f55fa3-cdc6-4ac9-ad8a-8ccd5e4ddeab/O5vGj1aR50.lottie' },
-  { name: 'Force Traveller (22 Seater)', capacity: 22, quantity: 1, lottieUrl: 'https://lottie.host/98f55fa3-cdc6-4ac9-ad8a-8ccd5e4ddeab/O5vGj1aR50.lottie' },
+  { name: 'Swift Dzire', capacity: 4, quantity: 3, lottieUrl: 'https://lottie.host/a3fc0f6f-20c3-434a-897e-34be96418de4/QxfkOjC2kd.lottie' },
+  { name: 'Ertiga', capacity: 7, quantity: 3, lottieUrl: 'https://lottie.host/75a3a692-ae50-4dc3-8012-e684598abb73/zzjksJNlHK.lottie' },
+  { name: 'Force Traveller (18 Seater)', capacity: 18, quantity: 2, lottieUrl: 'https://lottie.host/98f55fa3-cdc6-4ac9-ad8a-8ccd5e4ddeab/O5vGj1aR50.lottie' },
+  { name: 'Force Traveller (22 Seater)', capacity: 22, quantity: 2, lottieUrl: 'https://lottie.host/98f55fa3-cdc6-4ac9-ad8a-8ccd5e4ddeab/O5vGj1aR50.lottie' },
 ];
 
 const getInitialDateTime = () => {
@@ -461,24 +462,78 @@ export default function CustomerDashboard() {
     };
   }, [user?.id]);
 
-  const fetchLocationSuggestions = useMemo(
+  const locationAbortRef = React.useRef<AbortController | null>(null);
+
+  const getInstantLocalMatches = (input: string): LocationData[] => {
+    const q = input.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return localLocations
+      .filter((loc) => loc.name.toLowerCase().includes(q) || loc.state.toLowerCase().includes(q))
+      .sort((a, b) => {
+        const aStarts = a.name.toLowerCase().startsWith(q);
+        const bStarts = b.name.toLowerCase().startsWith(q);
+        if (aStarts && !bStarts) return -1;
+        if (!aStarts && bStarts) return 1;
+        return 0;
+      })
+      .slice(0, 6)
+      .map((loc) => ({
+        name: loc.name,
+        city: loc.name,
+        state: loc.state,
+        country: 'India',
+        lat: loc.lat,
+        lng: loc.lon,
+        displayName: `${loc.name}, ${loc.state}`,
+        primaryText: loc.name,
+        secondaryText: `${loc.state}, India`,
+      }));
+  };
+
+  const fetchRemoteSuggestions = useMemo(
     () =>
-      debounce(async (input: string, setter: (s: LocationData[]) => void, currentRideType: string) => {
-        if (!input || input.length < 2) {
-          setter([]);
-          return;
-        }
+      debounce(async (input: string, setter: (s: LocationData[]) => void, currentRideType: string, instantMatches: LocationData[]) => {
         try {
-          const res = await fetch(`/api/location?q=${encodeURIComponent(input)}&rideType=${encodeURIComponent(currentRideType)}`);
-          if (res.ok) {
-            const data = await res.json();
-            setter(data);
+          if (locationAbortRef.current) {
+            locationAbortRef.current.abort();
           }
-        } catch (e) {
-          logger.error('Failed to fetch location suggestions', e);
+          locationAbortRef.current = new AbortController();
+          const res = await fetch(
+            `/api/location?q=${encodeURIComponent(input)}&rideType=${encodeURIComponent(currentRideType)}`,
+            { signal: locationAbortRef.current.signal }
+          );
+          if (res.ok) {
+            const data: LocationData[] = await res.json();
+            const merged = new Map<string, LocationData>();
+            for (const item of [...instantMatches, ...data]) {
+              if (!merged.has(item.displayName)) {
+                merged.set(item.displayName, item);
+              }
+            }
+            setter(Array.from(merged.values()).slice(0, 10));
+          }
+        } catch (e: any) {
+          if (e?.name !== 'AbortError') {
+            logger.error('Failed to fetch location suggestions', e);
+          }
         }
-      }, 300),
+      }, 120),
     []
+  );
+
+  const fetchLocationSuggestions = React.useCallback(
+    (input: string, setter: (s: LocationData[]) => void, currentRideType: string) => {
+      if (!input || input.trim().length < 2) {
+        setter([]);
+        return;
+      }
+      const instant = getInstantLocalMatches(input);
+      if (instant.length > 0) {
+        setter(instant);
+      }
+      fetchRemoteSuggestions(input, setter, currentRideType, instant);
+    },
+    [fetchRemoteSuggestions]
   );
 
   useEffect(() => {
@@ -606,7 +661,7 @@ export default function CustomerDashboard() {
       }
     };
 
-    const timeoutId = setTimeout(calculateDistance, 500);
+    const timeoutId = setTimeout(calculateDistance, 100);
     return () => clearTimeout(timeoutId);
   }, [fromLocationData, toLocationData, destinationData, tripType, numberOfDays, numberOfCars, isAC, vehiclesRequired, selectedVehicle]);
 
@@ -956,7 +1011,7 @@ export default function CustomerDashboard() {
           userEmail: user.email,
           fromLocation,
           toLocation: tripType === 'Tour' ? 'N/A' : toLocation,
-          destinations: tripType === 'Tour' ? validDestinations.join(', ') : 'N/A',
+          destinations: tripType === 'Tour' ? JSON.stringify(validDestinations) : 'N/A',
           rideDate: formattedRideDate,
           tripType,
           returnDate: formattedReturnDate,
@@ -1007,8 +1062,8 @@ export default function CustomerDashboard() {
       
       setBookingSuccessData(newBooking);
       
-      // Refresh bookings
-      fetchBookings();
+      // Force refresh bookings so newly booked Tour/ride appears immediately
+      fetchBookings(true);
     } catch (err: any) {
       setBookingError(err.message || 'Failed to book ride');
     } finally {
@@ -1210,10 +1265,115 @@ export default function CustomerDashboard() {
     }, 300); // 300ms matches standard iOS/Android keyboard slide-up animations
   };
 
+  const resolveLocationForInput = async (
+    text: string,
+    currentData: LocationData | null,
+    cachedSuggestions: LocationData[]
+  ): Promise<LocationData | null> => {
+    if (currentData) return currentData;
+    const trimmed = text.trim();
+    if (trimmed.length < 2) return null;
+    if (cachedSuggestions && cachedSuggestions.length > 0) return cachedSuggestions[0];
+    const instant = getInstantLocalMatches(trimmed);
+    if (instant.length > 0) return instant[0];
+    try {
+      const res = await fetch(`/api/location?q=${encodeURIComponent(trimmed)}&rideType=${encodeURIComponent(rideType)}`);
+      if (res.ok) {
+        const data: LocationData[] = await res.json();
+        if (data.length > 0) return data[0];
+      }
+    } catch {}
+    return null;
+  };
+
+  const handleStep1Continue = async () => {
+    if (!numberOfPeople || Number(numberOfPeople) < 1 || !Number.isInteger(Number(numberOfPeople))) {
+      toast.error('Please enter a valid number of passengers.');
+      return;
+    }
+
+    if (tripType === 'Car Renting') {
+      if (!rideDate || !numberOfDays || !numberOfCars) {
+        toast.error('Please select date, days, and number of vehicles.');
+        return;
+      }
+      setBookingStep(2);
+      return;
+    }
+
+    if (tripType === 'Wedding') {
+      if (!weddingDate || !eventLocation || !vehiclesRequired) {
+        toast.error('Please fill in wedding date, event location, and vehicles required.');
+        return;
+      }
+      setBookingStep(2);
+      return;
+    }
+
+    if (!rideDate) {
+      toast.error('Please select a departure date.');
+      return;
+    }
+
+    const resolvedFrom = await resolveLocationForInput(fromLocation, fromLocationData, fromSuggestions);
+    if (!resolvedFrom) {
+      toast.error('Please select a valid Pick-up location from suggestions.');
+      return;
+    }
+    setFromLocation(resolvedFrom.displayName);
+    setFromLocationData(resolvedFrom);
+
+    if (tripType === 'Tour') {
+      const resolvedDests: LocationData[] = [];
+      for (let i = 0; i < destinations.length; i++) {
+        const text = destinations[i];
+        if (!text || text.trim().length < 2) {
+          toast.error(`Please enter Destination ${i + 1}.`);
+          return;
+        }
+        const resolved = await resolveLocationForInput(text, destinationData[i] || null, destinationSuggestions[i] || []);
+        if (!resolved) {
+          toast.error(`Could not find Destination ${i + 1}. Please pick a city from suggestions.`);
+          return;
+        }
+        resolvedDests.push(resolved);
+      }
+
+      const allNames = [resolvedFrom.displayName, ...resolvedDests.map((d) => d.displayName)];
+      if (new Set(allNames).size !== allNames.length) {
+        toast.error('Tour pickup and destinations must all be different locations.');
+        return;
+      }
+
+      setDestinations(resolvedDests.map((d) => d.displayName));
+      setDestinationData(resolvedDests);
+      setBookingStep(2);
+      return;
+    }
+
+    // One-way / Round-trip
+    const resolvedTo = await resolveLocationForInput(toLocation, toLocationData, toSuggestions);
+    if (!resolvedTo) {
+      toast.error('Please select a valid Drop-off location from suggestions.');
+      return;
+    }
+    if (resolvedFrom.displayName === resolvedTo.displayName) {
+      toast.error('Pickup and drop-off locations cannot be the same.');
+      return;
+    }
+    if (tripType === 'Round-trip' && !returnDate) {
+      toast.error('Please select a return date.');
+      return;
+    }
+
+    setToLocation(resolvedTo.displayName);
+    setToLocationData(resolvedTo);
+    setBookingStep(2);
+  };
+
   const isNextDisabled = useMemo(() => {
     if (bookingStep !== 1) return false;
-    
-    // Number of people must be a positive integer
+
     if (!numberOfPeople || Number(numberOfPeople) < 1 || !Number.isInteger(Number(numberOfPeople))) return true;
 
     if (tripType === 'Car Renting') {
@@ -1221,25 +1381,26 @@ export default function CustomerDashboard() {
     } else if (tripType === 'Wedding') {
       return !weddingDate || !eventLocation || !vehiclesRequired;
     } else if (tripType === 'Tour') {
-      if (!fromLocationData) return true;
-      if (destinationData.length === 0 || destinationData.some(d => d === null)) return true;
-      
-      // Check for duplicate locations in tour
-      const allLocations = [fromLocationData.displayName, ...destinationData.map(d => d?.displayName)];
-      const uniqueLocations = new Set(allLocations);
-      if (uniqueLocations.size !== allLocations.length) return true;
-
+      if (!fromLocation || fromLocation.trim().length < 2) return true;
+      if (destinations.length === 0 || destinations.some((d) => !d || d.trim().length < 2)) return true;
       if (!rideDate) return true;
       return false;
     } else {
-      // One-way or Round-trip
-      if (!fromLocationData || !toLocationData) return true;
-      if (fromLocationData.displayName === toLocationData.displayName) return true;
+      if (!fromLocation || fromLocation.trim().length < 2) return true;
+      if (!toLocation || toLocation.trim().length < 2) return true;
       if (!rideDate) return true;
       if (tripType === 'Round-trip' && !returnDate) return true;
       return false;
     }
-  }, [bookingStep, tripType, fromLocationData, toLocationData, destinationData, rideDate, returnDate, numberOfDays, numberOfCars, weddingDate, eventLocation, vehiclesRequired, numberOfPeople]);
+  }, [bookingStep, tripType, fromLocation, toLocation, destinations, rideDate, returnDate, numberOfDays, numberOfCars, weddingDate, eventLocation, vehiclesRequired, numberOfPeople]);
+
+  const previewFromLocation =
+    fromLocationData || (fromLocation.trim().length >= 2 && fromSuggestions.length > 0 ? fromSuggestions[0] : null);
+  const previewToLocation =
+    toLocationData || (toLocation.trim().length >= 2 && toSuggestions.length > 0 ? toSuggestions[0] : null);
+  const previewDestinations = destinationData.map(
+    (d, i) => d || (destinationSuggestions[i] && destinationSuggestions[i].length > 0 ? destinationSuggestions[i][0] : null)
+  );
 
   return (
     <>
@@ -1250,20 +1411,14 @@ export default function CustomerDashboard() {
         className="min-h-[100dvh] w-full bg-[#EFF6FF] text-slate-900 relative overflow-x-hidden flex flex-col"
       >
         {/* Interactive Map Backdrop */}
-        <div
-          className={`fixed inset-0 z-0 w-full h-full pt-16 transition-opacity duration-700 ${
-            activeTab === 'dashboard' && bookingStep === 1
-              ? 'opacity-45 sm:opacity-65 pointer-events-none sm:pointer-events-auto'
-              : 'opacity-80'
-          }`}
-        >
+        <div className="fixed inset-0 z-0 w-full h-full pt-16 opacity-85 pointer-events-none sm:pointer-events-auto">
           <InteractiveMap
-            fromLocation={fromLocationData || (showFromSuggestions && fromSuggestions.length > 0 ? fromSuggestions[0] : null)}
-            toLocation={toLocationData || (showToSuggestions && toSuggestions.length > 0 ? toSuggestions[0] : null)}
-            destinations={destinationData.map((d, i) => d || (activeDestinationIndex === i && destinationSuggestions[i] && destinationSuggestions[i].length > 0 ? destinationSuggestions[i][0] : null))}
+            fromLocation={previewFromLocation}
+            toLocation={previewToLocation}
+            destinations={previewDestinations}
             isSheetExpanded={isSheetExpanded}
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#DBEAFE]/80 via-white/20 to-[#EFF6FF]/90 pointer-events-none" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#DBEAFE]/65 via-transparent to-[#EFF6FF]/75 pointer-events-none" />
         </div>
 
         {/* Sticky Top Navbar */}
@@ -1327,7 +1482,7 @@ export default function CustomerDashboard() {
             {/* Center Floating Main Card */}
             <div
               id="bottom-sheet-container"
-              className="relative w-full max-w-[780px] bg-white/95 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white p-5 sm:p-8"
+              className={`relative w-full ${activeTab === 'dashboard' ? 'max-w-[1060px]' : 'max-w-[820px]'} bg-white/95 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white p-5 sm:p-8`}
             >
               <AnimatePresence>
                 {bookingLoading && <ConciergeLoading />}
@@ -1497,7 +1652,37 @@ export default function CustomerDashboard() {
               </div>
             </div>
           ) : activeTab === 'dashboard' ? (
-            <div className="flex flex-col gap-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              {/* Live Route & Fleet Map Panel (Visible on Mobile & Desktop) */}
+              <div className="lg:col-span-5 lg:order-2 flex flex-col">
+                <div className="relative h-52 sm:h-60 lg:h-full lg:min-h-[430px] w-full rounded-2xl overflow-hidden border border-blue-100 shadow-inner bg-sky-50">
+                  <InteractiveMap
+                    fromLocation={previewFromLocation}
+                    toLocation={previewToLocation}
+                    destinations={previewDestinations}
+                    compact
+                  />
+                  <div className="pointer-events-none absolute top-3 left-3 z-[400] flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full shadow-md border border-blue-100">
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="text-[11px] font-bold text-slate-800">
+                      {previewFromLocation && previewToLocation
+                        ? 'Live Route & Car'
+                        : previewFromLocation
+                          ? `Pinned: ${previewFromLocation.primaryText || previewFromLocation.city || previewFromLocation.displayName.split(',')[0]}`
+                          : 'Live Fleet Map'}
+                    </span>
+                  </div>
+                  {estimatedKM > 0 && tripType !== 'Car Renting' && (
+                    <div className="pointer-events-none absolute bottom-3 left-3 z-[400] bg-blue-600/95 text-white px-3.5 py-1.5 rounded-full shadow-lg text-xs font-bold flex items-center gap-1.5">
+                      <Car className="w-3.5 h-3.5" />
+                      <span>~{estimatedKM} km</span>
+                      {estimatedPrice > 0 && <span>&bull; From ₹{estimatedPrice}</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 lg:order-1 flex flex-col gap-5">
                 {/* Stepper Indicator shown on Step 2 and Step 3 */}
                 {bookingStep > 1 && (
                   <div className="flex items-center justify-between bg-blue-50/80 border border-blue-100 rounded-2xl px-4 py-2.5">
@@ -1742,69 +1927,75 @@ export default function CustomerDashboard() {
                           <div key={index} className="flex flex-col gap-1">
                             <div className="flex gap-2 items-end">
                               <div className="flex-grow relative">
-                                <label className="block text-xs font-semibold mb-2 text-gray-900/50 tracking-wider uppercase">Destination {index + 1}</label>
-                                <input
-                                type="text"
-                                required
-                                value={dest}
-                                onChange={(e) => {
-                                  const newDests = [...destinations];
-                                  newDests[index] = e.target.value;
-                                  setDestinations(newDests);
-                                  
-                                  const newData = [...destinationData];
-                                  newData[index] = null;
-                                  setDestinationData(newData);
-                                  
-                                  setActiveDestinationIndex(index);
-                                }}
-                                onFocus={(e) => {
-                                  setActiveDestinationIndex(index);
-                                  handleInputFocus(e);
-                                }}
-                                onBlur={() => {
-                                  setTimeout(() => {
-                                    if (!destinationData[index] && destinationSuggestions[index] && destinationSuggestions[index].length > 0 && destinations[index].length > 0) {
-                                      const newDestinations = [...destinations];
-                                      newDestinations[index] = destinationSuggestions[index][0].displayName;
-                                      setDestinations(newDestinations);
-                                      
+                                <label className="flex items-center gap-1.5 text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">
+                                  <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                                  Destination {index + 1}
+                                </label>
+                                <div className="relative">
+                                  <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                  <input
+                                    type="text"
+                                    required
+                                    value={dest}
+                                    onChange={(e) => {
+                                      const newDests = [...destinations];
+                                      newDests[index] = e.target.value;
+                                      setDestinations(newDests);
+
                                       const newData = [...destinationData];
-                                      newData[index] = destinationSuggestions[index][0];
+                                      newData[index] = null;
                                       setDestinationData(newData);
-                                    }
-                                    setActiveDestinationIndex(null);
-                                  }, 200);
-                                }}
-                                className="mt-1 block w-full bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-4 text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm"
-                                placeholder={`Destination ${index + 1}`}
-                                autoComplete="off"
-                              />
+
+                                      setActiveDestinationIndex(index);
+                                    }}
+                                    onFocus={(e) => {
+                                      setActiveDestinationIndex(index);
+                                      handleInputFocus(e);
+                                    }}
+                                    onBlur={() => {
+                                      setTimeout(() => {
+                                        if (!destinationData[index] && destinationSuggestions[index] && destinationSuggestions[index].length > 0 && destinations[index].length > 0) {
+                                          const newDestinations = [...destinations];
+                                          newDestinations[index] = destinationSuggestions[index][0].displayName;
+                                          setDestinations(newDestinations);
+
+                                          const newData = [...destinationData];
+                                          newData[index] = destinationSuggestions[index][0];
+                                          setDestinationData(newData);
+                                        }
+                                        setActiveDestinationIndex(null);
+                                      }, 200);
+                                    }}
+                                    className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-slate-900 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
+                                    placeholder={`Destination ${index + 1}`}
+                                    autoComplete="off"
+                                  />
+                                </div>
                               {activeDestinationIndex === index && destinationSuggestions[index] && destinationSuggestions[index].length > 0 && (
-                                <ul className="absolute z-50 mt-2 w-full bg-gray-50/95 backdrop-blur-xl border border-gray-200 border-opacity-50 shadow-2xl max-h-60 rounded-xl py-2 text-base overflow-auto focus:outline-none sm:text-sm">
+                                <ul className="absolute z-50 mt-2 w-full bg-white border border-slate-200 shadow-2xl max-h-60 rounded-xl py-2 text-sm overflow-auto focus:outline-none">
                                   {destinationSuggestions[index].map((loc, idx) => (
                                     <li
                                       key={idx}
-                                      className="text-gray-900/80 cursor-default select-none relative py-2 pl-3 pr-9 hover:bg-white/10 transition-colors"
+                                      className="text-slate-700 cursor-pointer select-none relative py-2.5 pl-3 pr-4 hover:bg-blue-50 transition-colors"
                                       onMouseDown={(e) => {
-                                        e.preventDefault(); // Prevent input from losing focus immediately
+                                        e.preventDefault();
                                         const newDests = [...destinations];
                                         newDests[index] = loc.displayName;
                                         setDestinations(newDests);
-                                        
+
                                         const newData = [...destinationData];
                                         newData[index] = loc;
                                         setDestinationData(newData);
-                                        
+
                                         setActiveDestinationIndex(null);
                                       }}
                                     >
                                       <div className="flex items-center">
-                                        <MapPin className="h-4 w-4 text-indigo-400 mr-2 flex-shrink-0" />
+                                        <MapPin className="h-4 w-4 text-blue-500 mr-2 flex-shrink-0" />
                                         <div className="flex flex-col">
-                                          <span className="font-medium truncate text-gray-900">{loc.primaryText || loc.displayName}</span>
+                                          <span className="font-semibold truncate text-slate-900">{loc.primaryText || loc.displayName}</span>
                                           {loc.secondaryText && (
-                                            <span className="text-xs text-gray-900/40 truncate">{loc.secondaryText}</span>
+                                            <span className="text-xs text-slate-400 truncate">{loc.secondaryText}</span>
                                           )}
                                         </div>
                                       </div>
@@ -1830,7 +2021,7 @@ export default function CustomerDashboard() {
                                   });
                                   setDestinationSuggestions(newSuggestions);
                                 }}
-                                className="mb-1 px-4 py-3 bg-red-500/10 text-red-400 border border-red-500/30 rounded-xl hover:bg-red-500/20 text-sm font-medium transition-colors"
+                                className="px-3.5 py-3 bg-red-50 text-red-600 border border-red-200 rounded-xl hover:bg-red-100 text-xs font-semibold transition-colors cursor-pointer"
                               >
                                 Remove
                               </button>
@@ -1844,7 +2035,7 @@ export default function CustomerDashboard() {
                             setDestinations([...destinations, '']);
                             setDestinationData([...destinationData, null]);
                           }}
-                          className="mt-2 text-sm text-indigo-400 font-semibold hover:text-indigo-300 transition-colors"
+                          className="mt-1 text-xs sm:text-sm text-blue-600 font-semibold hover:text-blue-700 transition-colors cursor-pointer"
                         >
                           + Add another destination
                         </button>
@@ -2184,16 +2375,16 @@ export default function CustomerDashboard() {
                             </div>
                             
                             {AVAILABLE_VEHICLES.find(v => v.name === selectedVehicle)?.capacity! < Number(numberOfPeople) && (
-                              <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-xl p-4 mt-4 mx-2">
-                                <p className="text-sm font-medium text-yellow-400 mb-2">
+                              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mt-4">
+                                <p className="text-sm font-semibold text-amber-800 mb-2">
                                   ⚠️ Exceeds vehicle capacity (Max: {AVAILABLE_VEHICLES.find(v => v.name === selectedVehicle)?.capacity}).
                                 </p>
-                                <label className="flex items-center gap-2 text-sm text-yellow-200/80 cursor-pointer pt-1">
+                                <label className="flex items-center gap-2 text-sm text-amber-700 cursor-pointer pt-1">
                                   <input
                                     type="checkbox"
                                     checked={confirmCapacity}
                                     onChange={(e) => setConfirmCapacity(e.target.checked)}
-                                    className="rounded bg-gray-50 border-gray-200 text-indigo-500 focus:ring-indigo-500 focus:ring-offset-0 focus:ring-offset-transparent"
+                                    className="rounded border-amber-300 text-blue-600 focus:ring-blue-500"
                                   />
                                   I confirm I want to proceed with this vehicle
                                 </label>
@@ -2201,34 +2392,34 @@ export default function CustomerDashboard() {
                             )}
 
                             {tripType === 'Tour' && (
-                              <div className="mt-6 mx-2">
-                                <label className={`block text-xs font-semibold mb-2 text-gray-900/50 tracking-wider uppercase`}>Number of Vehicles</label>
+                              <div className="mt-5">
+                                <label className="block text-[11px] font-bold mb-1.5 text-slate-600 tracking-wider uppercase">Number of Vehicles</label>
                                 <input
                                   type="number"
                                   min="1"
-                                  max={AVAILABLE_VEHICLES.find(v => v.name === selectedVehicle)?.quantity || 10}
+                                  max={10}
                                   value={numberOfCars}
                                   onChange={(e) => setNumberOfCars(e.target.value === '' ? '' : parseInt(e.target.value))}
-                                  className={`block w-full border rounded-xl shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] py-3 px-4 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm bg-white dark:bg-[#ffffff]/5 border-gray-200 border-opacity-50 text-gray-900`}
+                                  className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 px-4 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
                                 />
                               </div>
                             )}
 
                             {/* AC Selection */}
                             {tripType !== 'Car Renting' && (
-                              <div className="mt-6 mx-2 border rounded-2xl p-4 shadow-sm flex items-center gap-4 bg-gray-50 dark:bg-[#0a0f12] border-gray-200 dark:border-white/10 border-opacity-50">
-                                <div className="w-12 h-12 rounded-xl bg-indigo-500/20 shadow-[0_0_15px_rgba(99,102,241,0.2)] flex items-center justify-center flex-shrink-0">
-                                  <Snowflake className="w-6 h-6 text-indigo-500 dark:text-indigo-400" />
+                              <div className="mt-5 border rounded-2xl p-4 shadow-sm flex items-center gap-4 bg-slate-50/80 border-slate-200">
+                                <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center flex-shrink-0">
+                                  <Snowflake className="w-6 h-6 text-blue-600" />
                                 </div>
                                 <div className="flex-1">
-                                  <h4 className="font-bold text-base text-gray-900">Air Conditioning</h4>
-                                  <p className="text-xs text-gray-900/50 dark:text-gray-400">Cooler cabin · Ideal for summer</p>
+                                  <h4 className="font-bold text-base text-slate-900">Air Conditioning</h4>
+                                  <p className="text-xs text-slate-500">Cooler cabin · Ideal for summer</p>
                                 </div>
                                 <button
                                   type="button"
                                   onClick={() => setIsAC(!isAC)}
-                                  className={`relative w-12 h-7 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-300 flex-shrink-0 focus:outline-none focus:ring-2 focus:ring-[#9353d3]/50 focus:ring-offset-1 dark:focus:ring-offset-[#0a0f12] ${
-                                    isAC ? 'bg-[#9353d3]' : 'bg-gray-300 dark:bg-[#3f3f46]'
+                                  className={`relative w-12 h-7 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-300 flex-shrink-0 focus:outline-none ${
+                                    isAC ? 'bg-blue-600' : 'bg-slate-300'
                                   }`}
                                 >
                                   <motion.div
@@ -2367,10 +2558,7 @@ export default function CustomerDashboard() {
                         {bookingStep === 1 ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              const btn = document.getElementById('hidden-next-btn');
-                              if (btn) btn.click();
-                            }}
+                            onClick={handleStep1Continue}
                             disabled={isNextDisabled}
                             className={`w-full flex items-center justify-center gap-2.5 px-8 py-3.5 text-base font-semibold rounded-2xl text-white transition-all transform active:scale-[0.99] cursor-pointer ${
                               isNextDisabled
@@ -2418,6 +2606,7 @@ export default function CustomerDashboard() {
                       </div>
                     </motion.form>
                 </AnimatePresence>
+              </div>
               </div>
             </div>
           ) : (

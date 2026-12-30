@@ -30,6 +30,7 @@ import {
   Eye,
   Phone,
   Mail,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
@@ -48,6 +49,7 @@ export default function AdminDashboard() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [viewBooking, setViewBooking] = useState<any | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
   
   const [searchParams, setSearchParams] = useSearchParams();
   const mainTabParam = searchParams.get('tab') as 'Bookings' | 'Fleet' | 'Revenue' | 'Profile' | null;
@@ -335,9 +337,31 @@ export default function AdminDashboard() {
     return status === 'Paid' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800';
   };
 
-  const filteredBookings = activeTab === 'All' 
-    ? bookings 
+  const statusFilteredBookings = activeTab === 'All'
+    ? bookings
     : bookings.filter(b => b.rideStatus === activeTab);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredBookings = normalizedQuery
+    ? statusFilteredBookings.filter((b) => {
+        const destStr = Array.isArray(b.destinations) ? b.destinations.join(' ') : (b.destinations || '');
+        const haystack = [
+          b.id,
+          b.userName,
+          b.userPhone,
+          b.fromLocation,
+          b.toLocation,
+          destStr,
+          b.suggestedVehicle,
+          b.tripType,
+          b.rideStatus,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(normalizedQuery);
+      })
+    : statusFilteredBookings;
 
   const pageSize = 8;
   const totalPages = Math.max(1, Math.ceil(filteredBookings.length / pageSize));
@@ -421,7 +445,7 @@ export default function AdminDashboard() {
             })}
           </nav>
 
-          <div className="p-4 border-t border-white/10">
+          <div className="p-4 border-t border-white/10 space-y-4">
             <button
               type="button"
               onClick={handleLogout}
@@ -430,6 +454,10 @@ export default function AdminDashboard() {
               <LogOut className="w-4 h-4" />
               <span>Logout</span>
             </button>
+            <div className="px-3 pt-2 pb-1 text-center opacity-80">
+              <p className="text-xs italic font-semibold text-sky-200">Travel More...</p>
+              <p className="text-[11px] italic text-blue-200/80">Explore More...</p>
+            </div>
           </div>
         </aside>
 
@@ -520,7 +548,7 @@ export default function AdminDashboard() {
         <div className="flex-1 flex flex-col min-w-0 relative">
           {/* Top White Bar */}
           <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-blue-100/80 px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between shadow-sm">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 flex-1 max-w-md">
               <button
                 type="button"
                 onClick={() => setIsSidebarOpen(true)}
@@ -529,11 +557,20 @@ export default function AdminDashboard() {
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <span className="lg:hidden font-extrabold text-slate-900 text-base">YuvRaj Admin</span>
-              <span className="hidden lg:inline-flex items-center gap-2 text-xs font-semibold text-slate-500 bg-blue-50/80 px-3 py-1.5 rounded-full border border-blue-100">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                Live Operations Console
-              </span>
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                    if (mainTab !== 'Bookings') setMainTab('Bookings');
+                  }}
+                  placeholder="Search Trips, Places, Customers..."
+                  className="w-full bg-slate-100/80 border border-slate-200/70 rounded-full py-2 pl-10 pr-4 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-400 transition-all"
+                />
+              </div>
             </div>
 
             <div className="flex items-center gap-3 sm:gap-4">
@@ -708,15 +745,15 @@ export default function AdminDashboard() {
                 <>
                   {/* Mobile View (Cards) */}
                   <div className="block lg:hidden divide-y divide-gray-200">
-                    {filteredBookings.map((booking) => (
-                      <div key={booking.id} className="bg-white p-4 space-y-4">
+                    {paginatedBookings.map((booking) => (
+                      <div key={booking.id} className="bg-white p-4 space-y-3">
                         <div 
                           className="flex justify-between items-start cursor-pointer" 
                           onClick={() => setExpandedBookingId(expandedBookingId === booking.id ? null : booking.id)}
                         >
                           <div>
-                            <div className="text-sm font-medium text-gray-900">{booking.userName}</div>
-                            <div className="text-sm text-gray-500 mt-1">
+                            <div className="text-sm font-semibold text-slate-900">{booking.userName}</div>
+                            <div className="text-xs text-slate-500 mt-1">
                               {booking.tripType === 'Car Renting'
                                 ? `Car Rental: ${booking.numberOfDays} days, ${booking.numberOfCars} cars`
                                 : booking.tripType === 'Tour' 
@@ -725,12 +762,36 @@ export default function AdminDashboard() {
                             </div>
                           </div>
                           <div className="flex flex-col items-end">
-                            <div className="text-xs text-gray-500 text-right">
+                            <div className="text-xs text-slate-500 text-right">
                               {safeFormatDate(booking.rideDate, 'MMM d, yyyy')}
                               <br />
                               {safeFormatDate(booking.rideDate, 'h:mm a')}
                             </div>
-                            <ChevronDown className={`w-5 h-5 text-gray-400 mt-2 transition-transform ${expandedBookingId === booking.id ? 'transform rotate-180' : ''}`} />
+                            <ChevronDown className={`w-5 h-5 text-slate-400 mt-1 transition-transform ${expandedBookingId === booking.id ? 'transform rotate-180' : ''}`} />
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${getStatusColor(booking.rideStatus, booking.refundStatus)}`}>
+                            {booking.rideStatus}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setViewBooking(booking)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-blue-700 border border-blue-200 shadow-sm hover:bg-blue-50 transition-colors cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              View
+                            </button>
+                            {!['Completed', 'Cancelled'].includes(booking.rideStatus) && (
+                              <button
+                                type="button"
+                                onClick={() => openAssignModal(booking)}
+                                className="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition-colors cursor-pointer"
+                              >
+                                {booking.assignments?.length || booking.assignedDriverEmail || booking.assignedVehicleId ? 'Reassign' : 'Assign'}
+                              </button>
+                            )}
                           </div>
                         </div>
                         
@@ -1020,7 +1081,7 @@ export default function AdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => setViewBooking(booking)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200/70 transition-colors cursor-pointer"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white text-blue-700 hover:bg-blue-50 border border-blue-200 shadow-sm transition-colors cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 View
@@ -1029,7 +1090,7 @@ export default function AdminDashboard() {
                                 <button
                                   type="button"
                                   onClick={() => openAssignModal(booking)}
-                                  className="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
+                                  className="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition-colors cursor-pointer"
                                 >
                                   {booking.assignments?.length || booking.assignedDriverEmail || booking.assignedVehicleId ? 'Reassign' : 'Assign'}
                                 </button>
