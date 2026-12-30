@@ -10,7 +10,7 @@ import { CheckCircle, Calendar, Clock, Car, Users, MapPin, Grid, RefreshCw, Info
 import travelRoadCard from '../assets/images/travel-road-card.jpg';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import debounce from 'lodash.debounce';
-import InteractiveMap from '../components/InteractiveMap';
+import InteractiveMap, { RouteOption } from '../components/InteractiveMap';
 import SlideToBookButton from '../components/SlideToBookButton';
 import { localLocations } from '../data/localLocations';
 import { toast } from 'sonner';
@@ -265,7 +265,7 @@ const ConciergeLoading = () => (
 );
 
 export default function CustomerDashboard() {
-  const { user, login } = useAuth();
+  const { user, login, logout } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTabParam = searchParams.get('tab') as 'dashboard' | 'bookings' | 'profile' | null;
@@ -340,6 +340,8 @@ export default function CustomerDashboard() {
   const [estimatedKM, setEstimatedKM] = useState(0);
   const [estimatedPrice, setEstimatedPrice] = useState(0);
   const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
+  const [availableRoutes, setAvailableRoutes] = useState<RouteOption[]>([]);
+  const [selectedRouteIndex, setSelectedRouteIndex] = useState<number>(0);
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const [isAC, setIsAC] = useState(false);
 
@@ -626,10 +628,15 @@ export default function CustomerDashboard() {
         }
 
         let oneWayDistance = 0;
-        for (const wp of waypoints) {
-          const legDist = calculateLegDistance(currentCoords.lat, currentCoords.lng, wp.lat, wp.lng);
-          oneWayDistance += legDist;
-          currentCoords = wp;
+        const chosenRoute = availableRoutes[selectedRouteIndex];
+        if (chosenRoute && chosenRoute.distanceKm > 0) {
+          oneWayDistance = chosenRoute.distanceKm;
+        } else {
+          for (const wp of waypoints) {
+            const legDist = calculateLegDistance(currentCoords.lat, currentCoords.lng, wp.lat, wp.lng);
+            oneWayDistance += legDist;
+            currentCoords = wp;
+          }
         }
 
         // Always charge for going and coming back (Pickup to Drop * 2)
@@ -662,7 +669,7 @@ export default function CustomerDashboard() {
 
     const timeoutId = setTimeout(calculateDistance, 100);
     return () => clearTimeout(timeoutId);
-  }, [fromLocationData, toLocationData, destinationData, tripType, numberOfDays, numberOfCars, isAC, vehiclesRequired, selectedVehicle]);
+  }, [fromLocationData, toLocationData, destinationData, tripType, numberOfDays, numberOfCars, isAC, vehiclesRequired, selectedVehicle, availableRoutes, selectedRouteIndex]);
 
   useEffect(() => {
     let recommended = '';
@@ -704,8 +711,13 @@ export default function CustomerDashboard() {
         setProfilePhone(data.phone || '');
       }
     } catch (error: any) {
-       if (error?.message === 'Failed to fetch') {
+      const msg = error?.message || '';
+      if (msg === 'Failed to fetch') {
         console.warn('Network connection to server temporarily lost. Retrying later...');
+      } else if (msg === 'Forbidden' || msg === 'Unauthorized') {
+        toast.error('Session expired. Please sign in again.');
+        logout();
+        navigate('/login');
       } else {
         logger.error('Failed to fetch profile:', error);
       }
@@ -1022,6 +1034,7 @@ export default function CustomerDashboard() {
           estimatedKM: tripType !== 'Car Renting' ? estimatedKM : 'N/A',
           suggestedVehicle: selectedVehicle,
           isAC,
+          routeGeometry: availableRoutes[selectedRouteIndex] ? JSON.stringify(availableRoutes[selectedRouteIndex].coordinates) : '[]',
           weddingDetails: tripType === 'Wedding' ? { weddingDate, eventLocation, vehiclesRequired, decorationRequired } : undefined,
           airportDetails: rideType === 'Airport Transfer' ? { pickupType } : undefined,
           customRequirements: rideType === 'Other' ? customRequirements : undefined
@@ -1339,9 +1352,11 @@ export default function CustomerDashboard() {
       }
 
       const allNames = [resolvedFrom.displayName, ...resolvedDests.map((d) => d.displayName)];
-      if (new Set(allNames).size !== allNames.length) {
-        toast.error('Tour pickup and destinations must all be different locations.');
-        return;
+      for (let i = 1; i < allNames.length; i++) {
+        if (allNames[i] === allNames[i - 1]) {
+          toast.error('Two back-to-back stops in a tour cannot be the same location.');
+          return;
+        }
       }
 
       setDestinations(resolvedDests.map((d) => d.displayName));
@@ -1416,6 +1431,12 @@ export default function CustomerDashboard() {
             toLocation={previewToLocation}
             destinations={previewDestinations}
             isSheetExpanded={isSheetExpanded}
+            selectedRouteIndex={selectedRouteIndex}
+            onSelectRoute={(idx) => setSelectedRouteIndex(idx)}
+            onRoutesLoaded={(loaded, shortestIdx) => {
+              setAvailableRoutes(loaded);
+              setSelectedRouteIndex(shortestIdx);
+            }}
           />
         </div>
 
@@ -1448,10 +1469,10 @@ export default function CustomerDashboard() {
         </section>
 
         {/* Main Stage: Left Photo Card + Center Booking Card + Right Trust Cards */}
-        <main className="relative z-20 flex-1 w-full max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 -mt-12 sm:-mt-16 pb-24 sm:pb-20">
+        <main className="pointer-events-none relative z-20 flex-1 w-full max-w-[1400px] mx-auto px-3 sm:px-6 lg:px-8 -mt-12 sm:-mt-16 pb-24 sm:pb-20">
           <div className="flex items-center justify-center gap-6 xl:gap-8">
             {/* Left Tilted Scenic Photo Card (Desktop XL) */}
-            <div className="hidden xl:block w-52 shrink-0 self-end mb-6">
+            <div className="pointer-events-auto hidden xl:block w-52 shrink-0 self-end mb-6">
               <div className="relative rounded-2xl overflow-hidden shadow-2xl shadow-blue-950/20 border-4 border-white -rotate-3 hover:rotate-0 transition-transform duration-300 aspect-[4/3]">
                 <img
                   src={travelRoadCard}
@@ -1473,7 +1494,7 @@ export default function CustomerDashboard() {
             {/* Center Floating Main Card */}
             <div
               id="bottom-sheet-container"
-              className="relative w-full max-w-[760px] bg-white/88 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white/90 p-5 sm:p-8"
+              className="pointer-events-auto relative w-full max-w-[760px] bg-white/88 backdrop-blur-xl rounded-[28px] shadow-[0_24px_60px_-15px_rgba(37,99,235,0.22)] border border-white/90 p-5 sm:p-8"
             >
               <AnimatePresence>
                 {bookingLoading && <ConciergeLoading />}
@@ -1874,6 +1895,45 @@ export default function CustomerDashboard() {
                         </p>
                       )}
 
+                      {tripType !== 'Car Renting' && availableRoutes.length > 1 && (
+                        <div className="bg-blue-50/70 border border-blue-100 rounded-2xl p-3">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-2 flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-blue-600" />
+                            Available Routes (Select shortest to save fare)
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {availableRoutes.map((route, idx) => {
+                              const isShortest = route.distanceKm === Math.min(...availableRoutes.map(r => r.distanceKm));
+                              const isSelected = selectedRouteIndex === idx;
+                              const hrs = Math.floor(route.durationMin / 60);
+                              const mins = route.durationMin % 60;
+                              const timeStr = hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`;
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => setSelectedRouteIndex(idx)}
+                                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/25'
+                                      : 'bg-white text-slate-700 border border-slate-200 hover:bg-blue-50'
+                                  }`}
+                                >
+                                  <span>Route {idx + 1}: {route.distanceKm} km ({timeStr})</span>
+                                  {isShortest && (
+                                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                      isSelected ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700'
+                                    }`}>
+                                      Shortest
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                   <AnimatePresence>
                     {tripType === 'Tour' && (
                       <motion.div
@@ -2021,10 +2081,11 @@ export default function CustomerDashboard() {
                           min={new Date().toISOString().split('T')[0]}
                           onFocus={(e) => {
                             handleInputFocus(e as any);
-                            if ('showPicker' in e.target) (e.target as any).showPicker();
                           }}
                           onClick={(e) => {
-                            if ('showPicker' in e.target) (e.target as any).showPicker();
+                            try {
+                              if ('showPicker' in e.target) (e.target as any).showPicker();
+                            } catch {}
                           }}
                           className="block w-full bg-slate-50/70 border border-slate-200 rounded-xl py-3 pl-10 pr-4 text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 transition-all text-sm font-medium"
                         />
@@ -2094,10 +2155,11 @@ export default function CustomerDashboard() {
                             min={rideDate || new Date().toISOString().split('T')[0]}
                             onFocus={(e) => {
                               handleInputFocus(e as any);
-                              if ('showPicker' in e.target) (e.target as any).showPicker();
                             }}
                             onClick={(e) => {
-                              if ('showPicker' in e.target) (e.target as any).showPicker();
+                              try {
+                                if ('showPicker' in e.target) (e.target as any).showPicker();
+                              } catch {}
                             }}
                             className="block w-full sm:flex-1 min-w-[150px] bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-4 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm dark:[color-scheme:dark]"
                           />
@@ -2198,10 +2260,11 @@ export default function CustomerDashboard() {
                               min={new Date().toISOString().split('T')[0]}
                               onFocus={(e) => {
                                 handleInputFocus(e as any);
-                                if ('showPicker' in e.target) (e.target as any).showPicker();
                               }}
                               onClick={(e) => {
-                                if ('showPicker' in e.target) (e.target as any).showPicker();
+                                try {
+                                  if ('showPicker' in e.target) (e.target as any).showPicker();
+                                } catch {}
                               }}
                               className="mt-1 block w-full bg-white dark:bg-[#ffffff]/5 border border-gray-200 border-opacity-50 shadow-[inset_0_2px_4px_rgba(0,0,0,0.2)] rounded-xl py-3 px-4 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 transition-all sm:text-sm dark:[color-scheme:dark]"
                             />
@@ -2878,7 +2941,7 @@ export default function CustomerDashboard() {
             </div>
 
             {/* Right Floating Feature Stack (Desktop XL) */}
-            <div className="hidden xl:flex flex-col gap-4 w-56 shrink-0">
+            <div className="pointer-events-auto hidden xl:flex flex-col gap-4 w-56 shrink-0">
               <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-lg shadow-blue-950/10 border border-white flex items-center gap-3.5">
                 <div className="w-11 h-11 rounded-full bg-blue-600 text-white flex items-center justify-center flex-shrink-0 shadow-md shadow-blue-500/25">
                   <ShieldCheck className="w-5 h-5" />
@@ -3053,10 +3116,11 @@ export default function CustomerDashboard() {
                       min={new Date().toISOString().split('T')[0]}
                       onFocus={(e) => {
                         handleInputFocus(e as any);
-                        if ('showPicker' in e.target) (e.target as any).showPicker();
                       }}
                       onClick={(e) => {
-                        if ('showPicker' in e.target) (e.target as any).showPicker();
+                        try {
+                          if ('showPicker' in e.target) (e.target as any).showPicker();
+                        } catch {}
                       }}
                       className={`block w-full border border-gray-200 dark:border-[#ffffff]/20 bg-white dark:bg-[#ffffff]/5 text-gray-900 dark:text-white rounded-lg shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 sm:text-sm transition-all dark:[color-scheme:dark]`}
                     />

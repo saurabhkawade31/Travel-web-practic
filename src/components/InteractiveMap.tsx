@@ -1,8 +1,15 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, useMap, Polyline } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap, Polyline, ZoomControl } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import MovingCarMarker from './MovingCarMarker';
+
+export interface RouteOption {
+  index: number;
+  distanceKm: number;
+  durationMin: number;
+  coordinates: L.LatLngExpression[];
+}
 
 const createCustomIcon = (color: string, label: string) => {
   return new L.DivIcon({
@@ -43,7 +50,7 @@ const AMBIENT_ROUTES: L.LatLngExpression[][] = [
   [[19.0760, 72.8777], [18.5204, 73.8567]], // Mumbai <-> Pune
 ];
 
-const routeCache = new Map<string, L.LatLngExpression[]>();
+const routeCache = new Map<string, RouteOption[]>();
 
 interface LocationData {
   lat: number;
@@ -57,6 +64,9 @@ interface InteractiveMapProps {
   destinations?: (LocationData | null)[];
   isSheetExpanded?: boolean;
   compact?: boolean;
+  selectedRouteIndex?: number;
+  onSelectRoute?: (index: number) => void;
+  onRoutesLoaded?: (routes: RouteOption[], shortestIndex: number) => void;
 }
 
 function MapUpdater({
@@ -73,8 +83,20 @@ function MapUpdater({
   compact?: boolean;
 }) {
   const map = useMap();
+  const lastKeyRef = React.useRef<string>('');
+
+  const pointsKey = [
+    from ? `${from.lat.toFixed(4)},${from.lng.toFixed(4)}` : '',
+    ...destinations.map((d) => (d ? `${d.lat.toFixed(4)},${d.lng.toFixed(4)}` : '')),
+    to ? `${to.lat.toFixed(4)},${to.lng.toFixed(4)}` : '',
+  ]
+    .filter(Boolean)
+    .join('|');
 
   useEffect(() => {
+    if (lastKeyRef.current === pointsKey) return;
+    lastKeyRef.current = pointsKey;
+
     const points: L.LatLngExpression[] = [];
     if (from) points.push([from.lat, from.lng]);
     destinations.forEach((d) => {
@@ -103,10 +125,9 @@ function MapUpdater({
         });
       }
     } else {
-      // Focus cleanly on Central/Western India fleet region
-      map.setView([20.9, 76.8], compact ? 6 : 6);
+      map.setView([20.9, 76.8], 6);
     }
-  }, [from, to, destinations, map, isSheetExpanded, compact]);
+  }, [pointsKey, map, isSheetExpanded, compact]);
 
   return null;
 }
@@ -117,8 +138,11 @@ export default function InteractiveMap({
   destinations = [],
   isSheetExpanded = false,
   compact = false,
+  selectedRouteIndex = 0,
+  onSelectRoute,
+  onRoutesLoaded,
 }: InteractiveMapProps) {
-  const [routePath, setRoutePath] = useState<L.LatLngExpression[]>([]);
+  const [routes, setRoutes] = useState<RouteOption[]>([]);
 
   const points = useMemo(() => {
     const pts: L.LatLngExpression[] = [];
@@ -130,39 +154,72 @@ export default function InteractiveMap({
     return pts;
   }, [fromLocation?.lat, fromLocation?.lng, toLocation?.lat, toLocation?.lng, JSON.stringify(destinations)]);
 
+  const findShortestIndex = (list: RouteOption[]) => {
+    if (list.length === 0) return 0;
+    let bestIdx = 0;
+    for (let i = 1; i < list.length; i++) {
+      if (list[i].distanceKm < list[bestIdx].distanceKm) {
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
   useEffect(() => {
     if (points.length < 2) {
-      setRoutePath([]);
+      setRoutes([]);
+      onRoutesLoaded?.([], 0);
       return;
     }
 
-    // Show straight-line route & moving car immediately (0ms) while road route loads
     const coordsKey = points.map((p) => `${(p as number[])[1].toFixed(4)},${(p as number[])[0].toFixed(4)}`).join(';');
     const cached = routeCache.get(coordsKey);
-    if (cached) {
-      setRoutePath(cached);
+    if (cached && cached.length > 0) {
+      const shortest = findShortestIndex(cached);
+      setRoutes(cached);
+      onRoutesLoaded?.(cached, shortest);
       return;
     }
 
-    setRoutePath(points);
+    // Immediate straight-line preview while OSRM loads alternative road routes
+    const fallbackDist = points.slice(0, -1).reduce((sum, p, i) => {
+      return sum + (L.latLng(p).distanceTo(L.latLng(points[i + 1])) / 1000) * 1.3;
+    }, 0);
+    const immediateRoute: RouteOption[] = [
+      {
+        index: 0,
+        distanceKm: parseFloat(fallbackDist.toFixed(2)),
+        durationMin: Math.round((fallbackDist / 50) * 60),
+        coordinates: points,
+      },
+    ];
+    setRoutes(immediateRoute);
+    onRoutesLoaded?.(immediateRoute, 0);
 
     const controller = new AbortController();
     const timeoutId = setTimeout(async () => {
       try {
         const coords = points.map((p) => `${(p as number[])[1]},${(p as number[])[0]}`).join(';');
         const res = await fetch(
-          `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=simplified&geometries=geojson`,
+          `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=simplified&geometries=geojson&alternatives=true`,
           { signal: controller.signal }
         );
         if (!res.ok) return;
         const data = await res.json();
-        if (data.routes && data.routes[0]) {
-          const routeCoords = data.routes[0].geometry.coordinates.map((c: [number, number]) => [c[1], c[0]]);
-          routeCache.set(coordsKey, routeCoords);
-          setRoutePath(routeCoords);
+        if (data.routes && data.routes.length > 0) {
+          const parsedRoutes: RouteOption[] = data.routes.map((r: any, idx: number) => ({
+            index: idx,
+            distanceKm: parseFloat(((r.distance || 0) / 1000).toFixed(2)),
+            durationMin: Math.max(1, Math.round((r.duration || 0) / 60)),
+            coordinates: r.geometry.coordinates.map((c: [number, number]) => [c[1], c[0]]),
+          }));
+          routeCache.set(coordsKey, parsedRoutes);
+          const shortest = findShortestIndex(parsedRoutes);
+          setRoutes(parsedRoutes);
+          onRoutesLoaded?.(parsedRoutes, shortest);
         }
       } catch {
-        // Keep immediate straight-line path on timeout/abort
+        // Keep fallback straight-line route on timeout/abort
       }
     }, 150);
 
@@ -171,6 +228,9 @@ export default function InteractiveMap({
       clearTimeout(timeoutId);
     };
   }, [points]);
+
+  const activeIndex = routes[selectedRouteIndex] ? selectedRouteIndex : 0;
+  const activeRoute = routes[activeIndex];
 
   // Standard OpenStreetMap tiles (free, no API key required, shows villages & roads clearly)
   const tileUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -182,8 +242,12 @@ export default function InteractiveMap({
         zoom={6}
         style={{ height: '100%', width: '100%' }}
         attributionControl={false}
-        zoomControl={compact}
+        zoomControl={false}
+        scrollWheelZoom={true}
+        dragging={true}
+        touchZoom={true}
       >
+        <ZoomControl position="topright" />
         <TileLayer url={tileUrl} />
 
         {/* Ambient Moving Fleet Cars when user hasn't picked a 2-point route yet */}
@@ -224,17 +288,55 @@ export default function InteractiveMap({
           </Marker>
         )}
 
-        {routePath.length > 1 && (
-          <>
-            <Polyline positions={routePath} color="#2563eb" weight={5} opacity={0.3} />
+        {/* Draw unselected alternative routes first so active route sits cleanly on top */}
+        {routes.map((route, idx) => {
+          if (idx === activeIndex || route.coordinates.length < 2) return null;
+          return (
             <Polyline
-              positions={routePath}
+              key={`alt-route-${idx}`}
+              positions={route.coordinates}
+              color="#64748b"
+              weight={5}
+              opacity={0.6}
+              dashArray="8, 8"
+              eventHandlers={{
+                click: () => onSelectRoute?.(idx),
+              }}
+            >
+              <Tooltip sticky>
+                Route {idx + 1}: {route.distanceKm} km (~{route.durationMin} min) — Click to select
+              </Tooltip>
+            </Polyline>
+          );
+        })}
+
+        {/* Selected active route + moving car */}
+        {activeRoute && activeRoute.coordinates.length > 1 && (
+          <>
+            <Polyline
+              positions={activeRoute.coordinates}
               color="#2563eb"
-              weight={4}
-              opacity={0.9}
-              className="animated-route-path"
+              weight={6}
+              opacity={0.3}
+              eventHandlers={{
+                click: () => onSelectRoute?.(activeIndex),
+              }}
             />
-            <MovingCarMarker routePath={routePath} />
+            <Polyline
+              positions={activeRoute.coordinates}
+              color="#2563eb"
+              weight={4.5}
+              opacity={0.95}
+              className="animated-route-path"
+              eventHandlers={{
+                click: () => onSelectRoute?.(activeIndex),
+              }}
+            >
+              <Tooltip sticky>
+                Selected Route {activeIndex + 1}: {activeRoute.distanceKm} km (~{activeRoute.durationMin} min)
+              </Tooltip>
+            </Polyline>
+            <MovingCarMarker routePath={activeRoute.coordinates} />
           </>
         )}
 
