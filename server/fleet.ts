@@ -1,5 +1,26 @@
 import { getDoc, getCachedRows, invalidateCache } from './sheets.ts';
 import { authenticateToken, requireAdmin } from './auth.ts';
+import { parsePricingRules, inferSeatingCapacity } from '../src/lib/vehicleRates.ts';
+
+async function ensureVehiclePricingHeader(sheet: any) {
+  await sheet.loadHeaderRow();
+  let nextHeaders = [...sheet.headerValues];
+  let changed = false;
+  if (!nextHeaders.includes('seatingCapacity')) {
+    nextHeaders.push('seatingCapacity');
+    changed = true;
+  }
+  if (!nextHeaders.includes('pricingRules')) {
+    nextHeaders.push('pricingRules');
+    changed = true;
+  }
+  if (changed) {
+    if (sheet.columnCount < nextHeaders.length) {
+      await sheet.resize({ rowCount: sheet.rowCount, columnCount: nextHeaders.length });
+    }
+    await sheet.setHeaderRow(nextHeaders);
+  }
+}
 
 export const setupFleetRoutes = (app: any, io: any) => {
   // Get all vehicles
@@ -34,15 +55,17 @@ export const setupFleetRoutes = (app: any, io: any) => {
         });
         const currentStatus = r.get('status');
         
+        const vehicleName = r.get('vehicleName') || r.get('name');
         return {
           id: r.get('id'),
           vehicleId,
-          name: r.get('vehicleName') || r.get('name'),
+          name: vehicleName,
           number: r.get('vehicleNumber') || r.get('number'),
           vehicleType: r.get('vehicleType'),
-          seatingCapacity: parseInt(r.get('seatingCapacity') || '0', 10),
+          seatingCapacity: inferSeatingCapacity(vehicleName, r.get('seatingCapacity')),
           status: currentStatus === 'Maintenance' ? 'Maintenance' : (isBusy ? 'In Use' : 'Available'),
-          nextServiceDate: r.get('nextServiceDate')
+          nextServiceDate: r.get('nextServiceDate'),
+          pricingRules: parsePricingRules(r.get('pricingRules'), vehicleName)
         };
       });
 
@@ -56,24 +79,128 @@ export const setupFleetRoutes = (app: any, io: any) => {
     }
   });
 
+  // Public read-only vehicle model rates for customer fare calculation
+  app.get('/api/vehicle-rates', async (_req: any, res: any) => {
+    const doc = getDoc();
+    if (!doc) return res.json({ models: [] });
+    try {
+      const sheet = doc.sheetsByTitle['vehicles'];
+      if (!sheet) return res.json({ models: [] });
+      const rows = await getCachedRows('vehicles');
+      const modelMap = new Map<string, { name: string; capacity: number; quantity: number; pricingRules: any; hasCustomRules: boolean }>();
+
+      for (const r of rows) {
+        const name = (r.get('vehicleName') || r.get('name') || '').trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        const cap = inferSeatingCapacity(name, r.get('seatingCapacity'));
+        const rawRules = r.get('pricingRules');
+        const rules = parsePricingRules(rawRules, name);
+        const status = r.get('status') || 'Available';
+        const isAvail = status !== 'Maintenance' ? 1 : 0;
+
+        const existing = modelMap.get(key);
+        if (!existing) {
+          modelMap.set(key, {
+            name,
+            capacity: cap || (key.includes('traveller') ? 18 : key.includes('ertiga') || key.includes('crysta') || key.includes('innova') ? 7 : 4),
+            quantity: isAvail,
+            pricingRules: rules,
+            hasCustomRules: Boolean(rawRules),
+          });
+        } else {
+          existing.quantity += isAvail;
+          if (!existing.hasCustomRules && rawRules) {
+            existing.pricingRules = rules;
+            existing.hasCustomRules = true;
+          }
+          if (cap > existing.capacity) existing.capacity = cap;
+        }
+      }
+
+      res.json({ models: Array.from(modelMap.values()) });
+    } catch (error) {
+      console.error('Failed to fetch vehicle rates:', error);
+      res.status(500).json({ error: 'Failed to fetch vehicle rates' });
+    }
+  });
+
   // Add a vehicle
   app.post('/api/vehicles', authenticateToken, async (req: any, res: any) => {
     const doc = getDoc();
     if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
     try {
       const sheet = doc.sheetsByTitle['vehicles'];
+      await ensureVehiclePricingHeader(sheet);
+      const pricingRules = parsePricingRules(req.body.pricingRules, req.body.name);
       const newVehicle = {
         vehicleId: 'V' + Date.now().toString().slice(-6),
         vehicleName: req.body.name,
         vehicleNumber: req.body.number,
-        status: req.body.status || 'Available'
+        seatingCapacity: inferSeatingCapacity(req.body.name, req.body.seatingCapacity),
+        status: req.body.status || 'Available',
+        pricingRules: JSON.stringify(pricingRules),
       };
       await sheet.addRow(newVehicle);
       invalidateCache('vehicles');
-      res.json(newVehicle);
+      io.emit('fleet:updated');
+      res.json({ ...newVehicle, name: newVehicle.vehicleName, number: newVehicle.vehicleNumber, pricingRules });
     } catch (error) {
       console.error(error);
       res.status(500).json({ error: 'Failed to add vehicle', details: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Update vehicle pricing rules & capacity
+  app.put('/api/vehicles/:id', authenticateToken, requireAdmin, async (req: any, res: any) => {
+    const doc = getDoc();
+    if (!doc) return res.status(500).json({ error: 'Google Sheets not configured' });
+    try {
+      const sheet = doc.sheetsByTitle['vehicles'];
+      if (!sheet) return res.status(404).json({ error: 'Vehicles sheet not found' });
+
+      await ensureVehiclePricingHeader(sheet);
+      const rows = await getCachedRows('vehicles', true);
+      const vehicleRow = rows.find(r => r.get('vehicleId') === req.params.id || `row-${r.rowNumber}` === req.params.id);
+      if (!vehicleRow) return res.status(404).json({ error: 'Vehicle not found' });
+
+      const vehicleName = (vehicleRow.get('vehicleName') || vehicleRow.get('name') || '').trim();
+      const updatedRules = parsePricingRules(req.body.pricingRules, vehicleName);
+      const rulesJson = JSON.stringify(updatedRules);
+
+      if (req.body.seatingCapacity !== undefined && req.body.seatingCapacity !== '') {
+        vehicleRow.set('seatingCapacity', String(req.body.seatingCapacity));
+      }
+      vehicleRow.set('pricingRules', rulesJson);
+      await vehicleRow.save();
+
+      if (req.body.applyToAllSameModel && vehicleName) {
+        const targetKey = vehicleName.toLowerCase();
+        for (const r of rows) {
+          if (r === vehicleRow) continue;
+          const rName = (r.get('vehicleName') || r.get('name') || '').trim().toLowerCase();
+          if (rName === targetKey) {
+            r.set('pricingRules', rulesJson);
+            if (req.body.seatingCapacity !== undefined && req.body.seatingCapacity !== '') {
+              r.set('seatingCapacity', String(req.body.seatingCapacity));
+            }
+            await r.save();
+          }
+        }
+      }
+
+      invalidateCache('vehicles');
+      io.emit('fleet:updated');
+      res.json({
+        success: true,
+        vehicleId: vehicleRow.get('vehicleId') || `row-${vehicleRow.rowNumber}`,
+        name: vehicleName,
+        seatingCapacity: inferSeatingCapacity(vehicleName, req.body.seatingCapacity ?? vehicleRow.get('seatingCapacity')),
+        pricingRules: updatedRules,
+      });
+    } catch (error) {
+      console.error('Failed to update vehicle rates:', error);
+      res.status(500).json({ error: 'Failed to update vehicle rates' });
     }
   });
 

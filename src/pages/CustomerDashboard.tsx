@@ -15,6 +15,7 @@ import SlideToBookButton from '../components/SlideToBookButton';
 import { localLocations } from '../data/localLocations';
 import { toast } from 'sonner';
 import { DotLottieReact } from '@lottiefiles/dotlottie-react';
+import { getDefaultPricingRules, getTripRatePerKm, parsePricingRules, VehiclePricingRules } from '../lib/vehicleRates';
 
 interface LocationData {
   name: string;
@@ -178,7 +179,7 @@ const LoyaltyCard = ({ bookingsCount }: { bookingsCount: number,  }) => {
   );
 };
 
-const VehicleShowroomCard = ({ vehicle, isSelected, isUnavailable,  onClick }: any) => {
+const VehicleShowroomCard = ({ vehicle, isSelected, isUnavailable, rateLabel, onClick }: any) => {
   return (
     <div
       onClick={onClick}
@@ -214,6 +215,11 @@ const VehicleShowroomCard = ({ vehicle, isSelected, isUnavailable,  onClick }: a
           <div className="flex items-center text-xs text-gray-900/40 gap-1 bg-gray-100 dark:bg-[#ffffff]/10 px-2 py-0.5 rounded-full border border-gray-200 border-opacity-50">
             <Users className="w-3 h-3" /> {vehicle.capacity}
           </div>
+          {rateLabel && (
+            <span className="text-[11px] font-bold text-blue-600 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-full">
+              {rateLabel}
+            </span>
+          )}
         </div>
         {isUnavailable && (
           <p className="text-xs text-red-400 mt-1">
@@ -319,6 +325,32 @@ export default function CustomerDashboard() {
   // Vehicle Selection State
   const [selectedVehicle, setSelectedVehicle] = useState<string>('Swift Dzire');
   const [confirmCapacity, setConfirmCapacity] = useState(false);
+  const [vehicleRatesMap, setVehicleRatesMap] = useState<Record<string, { name: string; capacity: number; quantity: number; pricingRules: VehiclePricingRules }>>({});
+
+  const getRatesForVehicle = (vehicleName: string): VehiclePricingRules => {
+    const key = (vehicleName || '').trim().toLowerCase();
+    if (vehicleRatesMap[key]?.pricingRules) {
+      return vehicleRatesMap[key].pricingRules;
+    }
+    return getDefaultPricingRules(vehicleName);
+  };
+
+  const displayVehicles = useMemo(() => {
+    const result = [...AVAILABLE_VEHICLES];
+    const existingKeys = new Set(result.map((v) => v.name.toLowerCase()));
+    Object.values(vehicleRatesMap).forEach((m: { name: string; capacity: number; quantity: number; pricingRules: VehiclePricingRules }) => {
+      if (!existingKeys.has(m.name.toLowerCase())) {
+        existingKeys.add(m.name.toLowerCase());
+        result.push({
+          name: m.name,
+          capacity: m.capacity || 7,
+          quantity: m.quantity > 0 ? m.quantity : 1,
+          lottieUrl: 'https://lottie.host/75a3a692-ae50-4dc3-8012-e684598abb73/zzjksJNlHK.lottie',
+        });
+      }
+    });
+    return result;
+  }, [vehicleRatesMap]);
 
   // New Booking Fields
   const [tripType, setTripType] = useState('One-way');
@@ -443,8 +475,30 @@ export default function CustomerDashboard() {
     }
   }, [activeTab]);
 
+  const fetchVehicleRates = async () => {
+    try {
+      const res = await api.getVehicleRates();
+      if (Array.isArray(res?.models)) {
+        const nextMap: Record<string, { name: string; capacity: number; quantity: number; pricingRules: VehiclePricingRules }> = {};
+        for (const m of res.models) {
+          if (!m?.name) continue;
+          nextMap[m.name.trim().toLowerCase()] = {
+            name: m.name,
+            capacity: m.capacity || 4,
+            quantity: m.quantity ?? 1,
+            pricingRules: parsePricingRules(m.pricingRules, m.name),
+          };
+        }
+        setVehicleRatesMap(nextMap);
+      }
+    } catch {
+      // Keep default rates silently
+    }
+  };
+
   useEffect(() => {
     fetchBookings();
+    fetchVehicleRates();
     if (user) {
       fetchProfile();
     }
@@ -465,9 +519,14 @@ export default function CustomerDashboard() {
       }
     });
 
+    socket.on('fleet:updated', () => {
+      fetchVehicleRates();
+    });
+
     return () => {
       socket.off('booking:updated');
       socket.off('booking:created');
+      socket.off('fleet:updated');
     };
   }, [user?.id]);
 
@@ -565,7 +624,8 @@ export default function CustomerDashboard() {
     if (tripType === 'Car Renting') {
       const days = Number(numberOfDays) || 1;
       const cars = Number(numberOfCars) || 1;
-      setEstimatedPrice(days * 2000 * cars);
+      const rules = getRatesForVehicle(selectedVehicle);
+      setEstimatedPrice(days * rules.carRentPerDay * cars);
       return;
     }
 
@@ -650,10 +710,8 @@ export default function CustomerDashboard() {
         // Always charge for going and coming back (Pickup to Drop * 2)
         totalDistance = oneWayDistance * 2;
 
-        let perKmRate = 13;
-        if (selectedVehicle === 'Swift Dzire') perKmRate = 13;
-        else if (selectedVehicle === 'Ertiga') perKmRate = 14;
-        else if (selectedVehicle.includes('Force Traveller') || selectedVehicle.includes('Force Van')) perKmRate = 28;
+        const rules = getRatesForVehicle(selectedVehicle);
+        const perKmRate = getTripRatePerKm(rules, tripType);
 
         const basePrice = totalDistance * perKmRate;
         let finalPrice = Math.ceil(basePrice / 100) * 100;
@@ -677,21 +735,24 @@ export default function CustomerDashboard() {
 
     const timeoutId = setTimeout(calculateDistance, 100);
     return () => clearTimeout(timeoutId);
-  }, [fromLocationData, toLocationData, destinationData, tripType, numberOfDays, numberOfCars, isAC, vehiclesRequired, selectedVehicle, availableRoutes, selectedRouteIndex]);
+  }, [fromLocationData, toLocationData, destinationData, tripType, numberOfDays, numberOfCars, isAC, vehiclesRequired, selectedVehicle, availableRoutes, selectedRouteIndex, vehicleRatesMap]);
 
   useEffect(() => {
-    let recommended = '';
-    const peopleCount = Number(numberOfPeople) || 0;
-    if (peopleCount >= 1 && peopleCount <= 4) recommended = 'Swift Dzire';
-    else if (peopleCount >= 5 && peopleCount <= 7) recommended = 'Ertiga';
-    else if (peopleCount >= 8 && peopleCount <= 18) recommended = 'Force Traveller (18 Seater)';
-    else if (peopleCount >= 19 && peopleCount <= 22) recommended = 'Force Traveller (22 Seater)';
-    
-    if (recommended) {
-      setSelectedVehicle(recommended);
+    const peopleCount = Number(numberOfPeople) || 1;
+    const fitting = displayVehicles
+      .filter((v) => v.quantity > 0 && v.capacity >= peopleCount)
+      .sort((a, b) => a.capacity - b.capacity);
+    if (fitting.length > 0) {
+      const current = displayVehicles.find((v) => v.name === selectedVehicle);
+      if (!current || current.capacity < peopleCount) {
+        setSelectedVehicle(fitting[0].name);
+      }
+    } else if (displayVehicles.length > 0) {
+      const largest = [...displayVehicles].sort((a, b) => b.capacity - a.capacity)[0];
+      setSelectedVehicle(largest.name);
     }
     setConfirmCapacity(false);
-  }, [numberOfPeople]);
+  }, [numberOfPeople, displayVehicles]);
 
   const fetchBookings = async (forceRefresh: boolean = false) => {
     try {
@@ -802,13 +863,8 @@ export default function CustomerDashboard() {
     if (diffTime <= 0) return 0;
     
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    
-    let rate = 0;
-    if (selectedVehicle === 'Swift Dzire') rate = 1000;
-    else if (selectedVehicle === 'Ertiga') rate = 1500;
-    else if (selectedVehicle.includes('Force Traveller') || selectedVehicle.includes('Force Van')) rate = 3000;
-    
-    return diffDays * rate;
+    const rules = getRatesForVehicle(selectedVehicle);
+    return diffDays * rules.haltPerDay;
   };
 
   const resetForm = () => {
@@ -966,15 +1022,13 @@ export default function CustomerDashboard() {
       const days = Number(numberOfDays) || 1;
       const cars = Number(numberOfCars) || 1;
       
+      const rules = getRatesForVehicle(selectedVehicle);
       if (tripType === 'Car Renting') {
-        finalEstimatedPrice = (days * 2000 * cars);
+        finalEstimatedPrice = (days * rules.carRentPerDay * cars);
       } else {
-        let perKmRate = 13;
-        if (selectedVehicle === 'Swift Dzire') perKmRate = 13;
-        else if (selectedVehicle === 'Ertiga') perKmRate = 14;
-        else if (selectedVehicle.includes('Force Traveller') || selectedVehicle.includes('Force Van')) perKmRate = 28;
+        const perKmRate = getTripRatePerKm(rules, tripType);
 
-        let fallbackPrice = estimatedKM * perKmRate;
+        let fallbackPrice = estimatedKM * 2 * perKmRate;
         if (tripType === 'Wedding') {
           fallbackPrice *= parseInt(vehiclesRequired) || 1;
         } else if (tripType === 'Tour') {
@@ -2393,25 +2447,46 @@ export default function CustomerDashboard() {
                         </>
                       )}
 
-                      {bookingStep === 2 && (
+                      {bookingStep === 2 && (() => {
+                        const peopleCount = Number(numberOfPeople) || 1;
+                        const maxFleetCap = Math.max(...displayVehicles.map(v => v.capacity), 0);
+                        const eligibleVehicles =
+                          tripType === 'Car Renting'
+                            ? displayVehicles
+                            : peopleCount > maxFleetCap
+                            ? displayVehicles.filter(v => v.capacity === maxFleetCap)
+                            : displayVehicles.filter(v => v.capacity >= peopleCount);
+                        const selectedCap = displayVehicles.find(v => v.name === selectedVehicle)?.capacity || 0;
+
+                        return (
                         <div className="space-y-6">
                           {/* Vehicle Selection Step */}
                           <div className="">
-                            <div className="flex items-center gap-2 mb-4 px-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 px-2">
                               <h4 className="text-xl font-bold text-gray-900 tracking-tight">Choose Your Vehicle</h4>
+                              {tripType !== 'Car Renting' && (
+                                <span className="text-xs font-semibold text-blue-700 bg-blue-50 border border-blue-100 px-3 py-1 rounded-full">
+                                  {peopleCount} Passenger{peopleCount === 1 ? '' : 's'}
+                                </span>
+                              )}
                             </div>
                             
                             <div className="flex flex-col gap-1">
-                              {AVAILABLE_VEHICLES.map(v => {
+                              {eligibleVehicles.map(v => {
                                 const isSelected = selectedVehicle === v.name;
                                 const isUnavailable = v.quantity <= 0;
+                                const vRules = getRatesForVehicle(v.name);
+                                const rateLabel =
+                                  tripType === 'Car Renting'
+                                    ? `₹${vRules.carRentPerDay}/day`
+                                    : `₹${getTripRatePerKm(vRules, tripType)}/km`;
                                 return (
                                   <VehicleShowroomCard
                                     key={v.name}
                                     vehicle={v}
                                     isSelected={isSelected}
                                     isUnavailable={isUnavailable}
-                                    
+                                    rateLabel={rateLabel}
                                     onClick={() => {
                                       if (!isUnavailable) {
                                         setSelectedVehicle(v.name);
@@ -2423,10 +2498,10 @@ export default function CustomerDashboard() {
                               })}
                             </div>
                             
-                            {AVAILABLE_VEHICLES.find(v => v.name === selectedVehicle)?.capacity! < Number(numberOfPeople) && (
+                            {selectedCap > 0 && selectedCap < peopleCount && (
                               <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mt-4">
                                 <p className="text-sm font-semibold text-amber-800 mb-2">
-                                  ⚠️ Exceeds vehicle capacity (Max: {AVAILABLE_VEHICLES.find(v => v.name === selectedVehicle)?.capacity}).
+                                  ⚠️ Exceeds vehicle capacity (Max: {selectedCap}).
                                 </p>
                                 <label className="flex items-center gap-2 text-sm text-amber-700 cursor-pointer pt-1">
                                   <input
@@ -2483,7 +2558,8 @@ export default function CustomerDashboard() {
                             )}
                           </div>
                         </div>
-                      )}
+                        );
+                      })()}
 
                       {bookingStep === 3 && (
                         <div className="space-y-6">
@@ -2571,8 +2647,8 @@ export default function CustomerDashboard() {
                                   <span className="text-base font-bold text-gray-900">Total Estimated Fare</span>
                                   <span className="text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-fuchsia-400">₹{
                                     tripType === 'Car Renting' 
-                                      ? (Number(numberOfDays) || 1) * 2000 * (Number(numberOfCars) || 1)
-                                      : (estimatedPrice || (estimatedKM * (selectedVehicle === 'Swift Dzire' ? 13 : selectedVehicle === 'Ertiga' ? 14 : 28) * (tripType === 'Wedding' ? (parseInt(vehiclesRequired) || 1) : (tripType === 'Tour' ? (Number(numberOfCars) || 1) : 1)))) + (tripType === 'Round-trip' ? calculateHaltCharge() : 0)
+                                      ? (Number(numberOfDays) || 1) * getRatesForVehicle(selectedVehicle).carRentPerDay * (Number(numberOfCars) || 1)
+                                      : (estimatedPrice || (estimatedKM * 2 * getTripRatePerKm(getRatesForVehicle(selectedVehicle), tripType) * (tripType === 'Wedding' ? (parseInt(vehiclesRequired) || 1) : (tripType === 'Tour' ? (Number(numberOfCars) || 1) : 1)))) + (tripType === 'Round-trip' ? calculateHaltCharge() : 0)
                                   }</span>
                                 </div>
                                 <p className="text-xs text-gray-900/30 mt-2 text-right">*Final fare may vary based on actual distance and tolls.</p>
@@ -2588,7 +2664,7 @@ export default function CustomerDashboard() {
                                       }
                                     }}
                                     isLoading={bookingLoading}
-                                    disabled={bookingLoading || (Number(numberOfPeople) > 22 && !confirmCapacity)}
+                                    disabled={bookingLoading || (tripType !== 'Car Renting' && (displayVehicles.find(v => v.name === selectedVehicle)?.capacity || 999) < (Number(numberOfPeople) || 1) && !confirmCapacity)}
                                   />
                                   <button
                                     id="hidden-submit-btn"

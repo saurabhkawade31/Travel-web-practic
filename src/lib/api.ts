@@ -174,6 +174,22 @@ export const api = {
     return res.json();
   },
 
+  async getVehicleRates() {
+    const res = await fetch(`${API_URL}/vehicle-rates?_t=${Date.now()}`);
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+
+  async updateVehicleRates(id: string, data: { pricingRules: any; applyToAllSameModel?: boolean; seatingCapacity?: number }) {
+    const res = await fetch(`${API_URL}/vehicles/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+
   async getDrivers(forceRefresh?: boolean, page: number = 1, limit: number = 50) {
     const params = new URLSearchParams();
     if (forceRefresh) params.append('forceRefresh', 'true');
@@ -204,7 +220,7 @@ export const api = {
     return res.json();
   },
 
-  async addVehicle(data: { name: string; number: string }) {
+  async addVehicle(data: { name: string; number: string; seatingCapacity?: number }) {
     const res = await fetch(`${API_URL}/vehicles`, {
       method: 'POST',
       headers: getAuthHeaders(),

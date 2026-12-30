@@ -4,6 +4,7 @@ import ProfileSection from '../components/ProfileSection';
 import { api, socket } from '../lib/api';
 import { validateEmail, validateName, validatePhone, validateVehicleNumber, parseRideDate, safeFormatDate } from '../lib/validation';
 import { openWhatsAppBookingNotification } from '../lib/whatsapp';
+import { getDefaultPricingRules, inferSeatingCapacity, VehiclePricingRules } from '../lib/vehicleRates';
 import { format } from 'date-fns';
 import {
   Download,
@@ -33,6 +34,7 @@ import {
   Mail,
   Search,
   MessageCircle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { motion, AnimatePresence } from 'motion/react';
@@ -87,6 +89,19 @@ export default function AdminDashboard() {
   const [deletingVehicleId, setDeletingVehicleId] = useState<string | null>(null);
   const [confirmDeleteDriverId, setConfirmDeleteDriverId] = useState<string | null>(null);
   const [confirmDeleteVehicleId, setConfirmDeleteVehicleId] = useState<string | null>(null);
+  const [rateModalVehicle, setRateModalVehicle] = useState<any | null>(null);
+  const [rateForm, setRateForm] = useState<VehiclePricingRules>(getDefaultPricingRules());
+  const [rateCapacityForm, setRateCapacityForm] = useState<number>(4);
+  const [applyRatesToAllModel, setApplyRatesToAllModel] = useState(true);
+  const [savingRates, setSavingRates] = useState(false);
+  const [showAllVehiclesInAssign, setShowAllVehiclesInAssign] = useState(false);
+
+  const openVehicleRateModal = (vehicle: any) => {
+    setRateModalVehicle(vehicle);
+    setRateForm(vehicle.pricingRules || getDefaultPricingRules(vehicle.name));
+    setRateCapacityForm(inferSeatingCapacity(vehicle.name, vehicle.seatingCapacity));
+    setApplyRatesToAllModel(true);
+  };
 
   useEffect(() => {
     const handleStorageChange = () => {
@@ -286,6 +301,7 @@ export default function AdminDashboard() {
     }
 
     setAssignments(initialAssignments);
+    setShowAllVehiclesInAssign(false);
     setIsAssignModalOpen(true);
   };
 
@@ -1396,6 +1412,7 @@ export default function AdminDashboard() {
                       const formData = new FormData(form);
                       const name = formData.get('name') as string;
                       const number = formData.get('number') as string;
+                      const capRaw = formData.get('seatingCapacity') as string;
 
                       const nameError = validateName(name);
                       if (nameError) {
@@ -1411,7 +1428,11 @@ export default function AdminDashboard() {
 
                       setAddingVehicle(true);
                       try {
-                        await api.addVehicle({ name, number });
+                        await api.addVehicle({
+                          name,
+                          number,
+                          seatingCapacity: capRaw ? parseInt(capRaw, 10) : undefined,
+                        });
                         form.reset();
                         await fetchFleetData();
                         toast.success('Vehicle added successfully!');
@@ -1423,11 +1444,17 @@ export default function AdminDashboard() {
                     }} className="space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700">Vehicle Name/Model</label>
-                        <input type="text" name="name" required className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
+                        <input type="text" name="name" required placeholder="e.g. Swift Dzire, Ertiga, Crysta" className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
                       </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700">Vehicle Number</label>
-                        <input type="text" name="number" required className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700">Vehicle Number</label>
+                          <input type="text" name="number" required placeholder="e.g. MH20HH3002" className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700">Seating Capacity</label>
+                          <input type="number" name="seatingCapacity" min="1" max="60" placeholder="Auto (e.g. 4, 7, 18)" className="mt-1 block w-full border border-gray-300 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm" />
+                        </div>
                       </div>
                       <button type="submit" disabled={addingVehicle} className="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50">
                         {addingVehicle ? 'Adding...' : 'Add Vehicle'}
@@ -1439,17 +1466,29 @@ export default function AdminDashboard() {
                   <div className="bg-gray-50 p-6 rounded-lg border border-gray-200">
                     <h4 className="text-md font-medium text-gray-900 mb-4">Current Vehicles</h4>
                     <div className="bg-white shadow overflow-hidden sm:rounded-md">
-                      <ul className="divide-y divide-gray-200 max-h-64 overflow-y-auto">
-                        {vehicles.map((vehicle) => (
-                          <li key={vehicle.vehicleId} className="px-4 py-4 sm:px-6">
-                            <div className="flex items-center justify-between">
-                              <p className="text-sm font-medium text-indigo-600 truncate">{vehicle.name}</p>
-                              <div className="ml-2 flex-shrink-0 flex">
+                      <ul className="divide-y divide-gray-200 max-h-80 overflow-y-auto">
+                        {vehicles.map((vehicle) => {
+                          const rules: VehiclePricingRules = vehicle.pricingRules || getDefaultPricingRules(vehicle.name);
+                          return (
+                          <li
+                            key={vehicle.vehicleId}
+                            onClick={() => openVehicleRateModal(vehicle)}
+                            className="px-4 py-4 sm:px-6 cursor-pointer hover:bg-blue-50/60 transition-colors"
+                            title="Click to configure per-km / tour / daily rates"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-sm font-semibold text-indigo-600 truncate flex items-center gap-1.5">
+                                {vehicle.name}
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200">
+                                  <SlidersHorizontal className="w-2.5 h-2.5" /> Rates
+                                </span>
+                              </p>
+                              <div className="ml-2 flex-shrink-0 flex items-center">
                                 <p className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${vehicle.status === 'Available' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
                                   {vehicle.status}
                                 </p>
                                 {confirmDeleteVehicleId === vehicle.vehicleId ? (
-                                  <div className="flex items-center space-x-2 ml-2">
+                                  <div className="flex items-center space-x-2 ml-2" onClick={(e) => e.stopPropagation()}>
                                     <button
                                       disabled={deletingVehicleId === vehicle.vehicleId}
                                       onClick={async () => {
@@ -1478,7 +1517,10 @@ export default function AdminDashboard() {
                                   </div>
                                 ) : (
                                   <button
-                                    onClick={() => setConfirmDeleteVehicleId(vehicle.vehicleId)}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setConfirmDeleteVehicleId(vehicle.vehicleId);
+                                    }}
                                     className="ml-2 text-red-600 hover:text-red-900 text-xs font-medium"
                                   >
                                     Delete
@@ -1486,15 +1528,17 @@ export default function AdminDashboard() {
                                 )}
                               </div>
                             </div>
-                            <div className="mt-2 sm:flex sm:justify-between">
-                              <div className="sm:flex">
-                                <p className="flex items-center text-sm text-gray-500">
-                                  {vehicle.number}
-                                </p>
-                              </div>
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-sm text-gray-500">
+                                {vehicle.number} · <span className="font-semibold text-slate-700">{inferSeatingCapacity(vehicle.name, vehicle.seatingCapacity)} Seats</span>
+                              </p>
+                              <p className="text-[11px] font-medium text-slate-500">
+                                1-Way ₹{rules.oneWayPerKm}/km · Round ₹{rules.roundTripPerKm}/km · Tour ₹{rules.tourPerKm}/km · Rent ₹{rules.carRentPerDay}/day
+                              </p>
                             </div>
                           </li>
-                        ))}
+                          );
+                        })}
                         {vehicles.length === 0 && (
                           <li className="px-4 py-4 sm:px-6 text-sm text-gray-500 text-center">No vehicles found</li>
                         )}
@@ -1791,7 +1835,10 @@ export default function AdminDashboard() {
       )}
 
       {/* Assignment Modal */}
-      {isAssignModalOpen && (
+      {isAssignModalOpen && (() => {
+        const assignBooking = bookings.find(b => b.id === selectedBookingId);
+        const requiredSeats = assignBooking?.tripType === 'Car Renting' ? 0 : (parseInt(String(assignBooking?.numberOfPeople || '0'), 10) || 0);
+        return (
         <div className="fixed z-50 inset-0 overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
           <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
             <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm transition-opacity" aria-hidden="true" onClick={() => setIsAssignModalOpen(false)}></div>
@@ -1803,10 +1850,36 @@ export default function AdminDashboard() {
                     <h3 className="text-lg leading-6 font-medium text-gray-900" id="modal-title">
                       Assign Driver & Vehicle
                     </h3>
+                    {assignBooking && (
+                      <div className="mt-2 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 text-xs text-blue-900 flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                          <strong>{assignBooking.tripType || 'Ride'}</strong>
+                          {requiredSeats > 0 ? ` · ${requiredSeats} Passengers` : ''}
+                          {assignBooking.suggestedVehicle ? ` · Requested: ${assignBooking.suggestedVehicle}` : ''}
+                        </span>
+                        {requiredSeats > 0 && (
+                          <label className="inline-flex items-center gap-1.5 font-medium text-blue-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={showAllVehiclesInAssign}
+                              onChange={(e) => setShowAllVehiclesInAssign(e.target.checked)}
+                              className="rounded border-blue-300 text-blue-600"
+                            />
+                            Show all cars
+                          </label>
+                        )}
+                      </div>
+                    )}
                     <div className="mt-4 space-y-4">
                       
                       <div>
-                        {assignments.map((assignment, index) => (
+                        {assignments.map((assignment, index) => {
+                          const matchingVehicles = vehicles.filter((v) => {
+                            if (showAllVehiclesInAssign || requiredSeats <= 0) return true;
+                            if (v.vehicleId === assignment.vehicleId) return true;
+                            return inferSeatingCapacity(v.name, v.seatingCapacity) >= requiredSeats;
+                          });
+                          return (
                           <div key={index} className="mb-6 p-4 border border-gray-200 rounded-md bg-gray-50">
                             <h4 className="text-sm font-medium text-gray-900 mb-3">Vehicle {index + 1}</h4>
                             <div className="space-y-4">
@@ -1834,7 +1907,9 @@ export default function AdminDashboard() {
                               </div>
 
                               <div>
-                                <label htmlFor={`vehicle-${index}`} className="block text-sm font-medium text-gray-700">Select Vehicle</label>
+                                <label htmlFor={`vehicle-${index}`} className="block text-sm font-medium text-gray-700">
+                                  Select Vehicle {requiredSeats > 0 && !showAllVehiclesInAssign ? `(Min ${requiredSeats} Seats)` : ''}
+                                </label>
                                 <select
                                   id={`vehicle-${index}`}
                                   value={assignment.vehicleId}
@@ -1846,18 +1921,25 @@ export default function AdminDashboard() {
                                   className="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md bg-white text-gray-900"
                                 >
                                   <option value="">-- Select a Vehicle --</option>
-                                  {vehicles.map(vehicle => {
+                                  {matchingVehicles.map(vehicle => {
+                                    const seats = inferSeatingCapacity(vehicle.name, vehicle.seatingCapacity);
                                     return (
                                       <option key={vehicle.vehicleId} value={vehicle.vehicleId} disabled={vehicle.status === 'Maintenance'}>
-                                        {vehicle.name} - {vehicle.number} ({vehicle.status})
+                                        {vehicle.name} - {vehicle.number} ({seats} Seats · {vehicle.status})
                                       </option>
                                     );
                                   })}
                                 </select>
+                                {matchingVehicles.length === 0 && (
+                                  <p className="text-xs text-amber-600 mt-1">
+                                    No vehicles found with ≥ {requiredSeats} seats. Tick "Show all cars" above to pick another vehicle.
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -1881,6 +1963,180 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+        );
+      })()}
+
+      {/* Vehicle Rate Settings Modal */}
+      {rateModalVehicle && (
+        <div className="fixed z-50 inset-0 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full p-6 border border-slate-100">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                  <SlidersHorizontal className="w-5 h-5 text-blue-600" />
+                  Vehicle Rate Settings
+                </h3>
+                <p className="text-xs font-semibold text-blue-600 mt-0.5">
+                  {rateModalVehicle.name} ({rateModalVehicle.number})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRateModalVehicle(null)}
+                className="p-2 rounded-xl hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setSavingRates(true);
+                try {
+                  await api.updateVehicleRates(rateModalVehicle.vehicleId, {
+                    pricingRules: rateForm,
+                    seatingCapacity: rateCapacityForm,
+                    applyToAllSameModel: applyRatesToAllModel,
+                  });
+                  toast.success(`Rates updated for ${rateModalVehicle.name}!`);
+                  setRateModalVehicle(null);
+                  await fetchFleetData();
+                } catch (err: any) {
+                  toast.error(err?.message || 'Failed to save rates');
+                } finally {
+                  setSavingRates(false);
+                }
+              }}
+              className="py-4 space-y-4"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    One-way / One-day (₹ / km)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={rateForm.oneWayPerKm}
+                    onChange={(e) => setRateForm({ ...rateForm, oneWayPerKm: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Round-trip (₹ / km)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={rateForm.roundTripPerKm}
+                    onChange={(e) => setRateForm({ ...rateForm, roundTripPerKm: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Tour Special Rate (₹ / km)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={rateForm.tourPerKm}
+                    onChange={(e) => setRateForm({ ...rateForm, tourPerKm: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Wedding Rate (₹ / km)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={rateForm.weddingPerKm}
+                    onChange={(e) => setRateForm({ ...rateForm, weddingPerKm: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Car Renting (₹ / day)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={rateForm.carRentPerDay}
+                    onChange={(e) => setRateForm({ ...rateForm, carRentPerDay: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Halt / Night Charge (₹ / day)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={rateForm.haltPerDay}
+                    onChange={(e) => setRateForm({ ...rateForm, haltPerDay: Number(e.target.value) || 0 })}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                    Seating Capacity (Max Passengers)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="60"
+                    required
+                    value={rateCapacityForm}
+                    onChange={(e) => setRateCapacityForm(Number(e.target.value) || 1)}
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 bg-blue-50/70 border border-blue-100 rounded-xl px-3.5 py-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={applyRatesToAllModel}
+                  onChange={(e) => setApplyRatesToAllModel(e.target.checked)}
+                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-xs font-semibold text-slate-700">
+                  Apply same rates to all "{rateModalVehicle.name}" vehicles
+                </span>
+              </label>
+
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingRates}
+                  onClick={() => setRateModalVehicle(null)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRates}
+                  className="px-5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 shadow-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {savingRates ? 'Saving...' : 'Save Rates'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

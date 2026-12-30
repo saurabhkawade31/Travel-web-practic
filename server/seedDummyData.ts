@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import { initSheets, getDoc } from './sheets.ts';
+import { getDefaultPricingRules } from '../src/lib/vehicleRates.ts';
 
 dotenv.config();
 
@@ -33,14 +34,27 @@ const VEHICLE_SEED = [
   { vehicleId: 'V1001', vehicleName: 'Swift Dzire', vehicleNumber: 'MH20AB1001', vehicleType: 'Sedan', seatingCapacity: 4, status: 'Available', nextServiceDate: '2027-03-15' },
   { vehicleId: 'V1002', vehicleName: 'Swift Dzire', vehicleNumber: 'MH20AB1002', vehicleType: 'Sedan', seatingCapacity: 4, status: 'Available', nextServiceDate: '2027-04-02' },
   { vehicleId: 'V1003', vehicleName: 'Swift Dzire', vehicleNumber: 'MP22CA1003', vehicleType: 'Sedan', seatingCapacity: 4, status: 'Available', nextServiceDate: '2027-03-28' },
-  { vehicleId: 'V1004', vehicleName: 'Ertiga', vehicleNumber: 'MH20CD2004', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-04-10' },
-  { vehicleId: 'V1005', vehicleName: 'Ertiga', vehicleNumber: 'MH20CD2005', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-05-01' },
-  { vehicleId: 'V1006', vehicleName: 'Ertiga', vehicleNumber: 'MP22CB2006', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-04-20' },
-  { vehicleId: 'V1007', vehicleName: 'Innova Crysta', vehicleNumber: 'MH20EF3007', vehicleType: 'MPV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-05-12' },
-  { vehicleId: 'V1008', vehicleName: 'Innova Crysta', vehicleNumber: 'MH20EF3008', vehicleType: 'MPV', seatingCapacity: 7, status: 'Maintenance', nextServiceDate: '2027-01-15' },
-  { vehicleId: 'V1009', vehicleName: 'Force Traveller (18 Seater)', vehicleNumber: 'MH20GH4009', vehicleType: 'Traveller', seatingCapacity: 18, status: 'Available', nextServiceDate: '2027-06-01' },
-  { vehicleId: 'V1010', vehicleName: 'Force Traveller (22 Seater)', vehicleNumber: 'MH20GH4010', vehicleType: 'Traveller', seatingCapacity: 22, status: 'Available', nextServiceDate: '2027-06-15' },
-];
+  { vehicleId: 'V1004', vehicleName: 'Swift Dzire', vehicleNumber: 'MH20AB1004', vehicleType: 'Sedan', seatingCapacity: 4, status: 'Available', nextServiceDate: '2027-04-12' },
+  { vehicleId: 'V1005', vehicleName: 'Swift Dzire', vehicleNumber: 'MH14XY1005', vehicleType: 'Sedan', seatingCapacity: 4, status: 'Available', nextServiceDate: '2027-05-04' },
+  { vehicleId: 'V1006', vehicleName: 'Ertiga', vehicleNumber: 'MH20CD2006', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-04-10' },
+  { vehicleId: 'V1007', vehicleName: 'Ertiga', vehicleNumber: 'MH20CD2007', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-05-01' },
+  { vehicleId: 'V1008', vehicleName: 'Ertiga', vehicleNumber: 'MP22CB2008', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-04-20' },
+  { vehicleId: 'V1009', vehicleName: 'Ertiga', vehicleNumber: 'MH17NY2009', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-05-18' },
+  { vehicleId: 'V1010', vehicleName: 'Ertiga', vehicleNumber: 'MH20HH2010', vehicleType: 'SUV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-05-25' },
+  { vehicleId: 'V1011', vehicleName: 'Innova Crysta', vehicleNumber: 'MH20EF3011', vehicleType: 'MPV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-05-12' },
+  { vehicleId: 'V1012', vehicleName: 'Innova Crysta', vehicleNumber: 'MH20EF3012', vehicleType: 'MPV', seatingCapacity: 7, status: 'Maintenance', nextServiceDate: '2027-01-15' },
+  { vehicleId: 'V1013', vehicleName: 'Innova Crysta', vehicleNumber: 'MH12PQ3013', vehicleType: 'MPV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-06-02' },
+  { vehicleId: 'V1014', vehicleName: 'Innova Crysta', vehicleNumber: 'MH20RS3014', vehicleType: 'MPV', seatingCapacity: 7, status: 'Available', nextServiceDate: '2027-06-10' },
+  { vehicleId: 'V1015', vehicleName: 'Force Traveller (18 Seater)', vehicleNumber: 'MH20GH4015', vehicleType: 'Traveller', seatingCapacity: 18, status: 'Available', nextServiceDate: '2027-06-01' },
+  { vehicleId: 'V1016', vehicleName: 'Force Traveller (18 Seater)', vehicleNumber: 'MH20GH4016', vehicleType: 'Traveller', seatingCapacity: 18, status: 'Available', nextServiceDate: '2027-06-08' },
+  { vehicleId: 'V1017', vehicleName: 'Force Traveller (18 Seater)', vehicleNumber: 'MP22TR4017', vehicleType: 'Traveller', seatingCapacity: 18, status: 'Available', nextServiceDate: '2027-06-20' },
+  { vehicleId: 'V1018', vehicleName: 'Force Traveller (22 Seater)', vehicleNumber: 'MH20GH4018', vehicleType: 'Traveller', seatingCapacity: 22, status: 'Available', nextServiceDate: '2027-06-15' },
+  { vehicleId: 'V1019', vehicleName: 'Force Traveller (22 Seater)', vehicleNumber: 'MH20KL4019', vehicleType: 'Traveller', seatingCapacity: 22, status: 'Available', nextServiceDate: '2027-06-28' },
+  { vehicleId: 'V1020', vehicleName: 'Force Traveller (22 Seater)', vehicleNumber: 'MH12UV4020', vehicleType: 'Traveller', seatingCapacity: 22, status: 'Available', nextServiceDate: '2027-07-05' },
+].map((v) => ({
+  ...v,
+  pricingRules: JSON.stringify(getDefaultPricingRules(v.vehicleName)),
+}));
 
 const ROUTES = [
   { from: 'Seoni, Madhya Pradesh, India', to: 'Nagpur, Maharashtra, India', km: 135, fare: 3800 },
@@ -130,9 +144,9 @@ async function seed() {
   await driversSheet.addRows(driverRows);
   console.log(`Seeded Drivers: ${driverRows.length}`);
 
-  // 3. Seed 10 Vehicles
+  // 3. Seed 20 Vehicles
   const vehiclesSheet = doc.sheetsByTitle['vehicles'];
-  await vehiclesSheet.setHeaderRow([
+  const vehicleHeaders = [
     'vehicleId',
     'vehicleName',
     'vehicleNumber',
@@ -140,7 +154,12 @@ async function seed() {
     'seatingCapacity',
     'status',
     'nextServiceDate',
-  ]);
+    'pricingRules',
+  ];
+  if (vehiclesSheet.columnCount < vehicleHeaders.length) {
+    await vehiclesSheet.resize({ rowCount: vehiclesSheet.rowCount, columnCount: vehicleHeaders.length });
+  }
+  await vehiclesSheet.setHeaderRow(vehicleHeaders);
   await vehiclesSheet.clearRows();
   await vehiclesSheet.addRows(VEHICLE_SEED);
   console.log(`Seeded Vehicles: ${VEHICLE_SEED.length}`);
@@ -226,7 +245,7 @@ async function seed() {
       toLocation: tripType === 'Car Renting' ? 'Local Rental' : route.to,
       rideDate: rideDateStr,
       rideType,
-      numberOfPeople: Math.min(vehicle.seatingCapacity, 2 + (i % 5)),
+      numberOfPeople: vehicle.seatingCapacity >= 18 ? 12 + (i % 7) : Math.min(vehicle.seatingCapacity, 2 + (i % 5)),
       rideStatus,
       paymentStatus,
       fareAmount,
@@ -270,6 +289,14 @@ async function seed() {
     await revenueSheet.addRows(revRows);
   }
   console.log(`Seeded Revenue Logs: ${revRows.length}`);
+
+  // 6. Clear old System Logs so previous data is completely clean
+  const systemLogsSheet = doc.sheetsByTitle['System Logs'];
+  if (systemLogsSheet) {
+    await systemLogsSheet.loadHeaderRow();
+    await systemLogsSheet.clearRows();
+    console.log('Cleared System Logs');
+  }
 
   console.log('\nDummy data seeding complete!');
   console.log(`Super Admin: ${superAdmin.email} / ${superAdmin.password}`);

@@ -63,7 +63,7 @@ export async function initSheets() {
         } else if (title === 'Revenue Logs') {
           headerValues = ['id', 'month', 'year', 'amount', 'timestamp'];
         } else if (title === 'vehicles') {
-          headerValues = ['vehicleId', 'vehicleName', 'vehicleNumber', 'vehicleType', 'seatingCapacity', 'status', 'nextServiceDate'];
+          headerValues = ['vehicleId', 'vehicleName', 'vehicleNumber', 'vehicleType', 'seatingCapacity', 'status', 'nextServiceDate', 'pricingRules'];
         } else if (title === 'drivers') {
           headerValues = ['id', 'name', 'email', 'phone', 'assignedVehicleId', 'status', 'password'];
         } else if (title === 'System Logs') {
