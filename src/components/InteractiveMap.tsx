@@ -52,6 +52,51 @@ const AMBIENT_ROUTES: L.LatLngExpression[][] = [
 
 const routeCache = new Map<string, RouteOption[]>();
 
+// Decode Valhalla precision-6 encoded polyline into [lat, lng] coordinates
+function decodePolyline6(encoded: string): L.LatLngExpression[] {
+  const coords: L.LatLngExpression[] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+  while (index < encoded.length) {
+    let shift = 0;
+    let result = 0;
+    let byte: number;
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    lat += result & 1 ? ~(result >> 1) : result >> 1;
+
+    shift = 0;
+    result = 0;
+    do {
+      byte = encoded.charCodeAt(index++) - 63;
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    lng += result & 1 ? ~(result >> 1) : result >> 1;
+
+    coords.push([lat / 1e6, lng / 1e6]);
+  }
+  return coords;
+}
+
+function parseValhallaTrip(trip: any): Omit<RouteOption, 'index'> | null {
+  if (!trip || !Array.isArray(trip.legs) || trip.legs.length === 0) return null;
+  const coordinates: L.LatLngExpression[] = [];
+  for (const leg of trip.legs) {
+    if (leg.shape) {
+      coordinates.push(...decodePolyline6(leg.shape));
+    }
+  }
+  if (coordinates.length < 2) return null;
+  const distKm = parseFloat(Number(trip.summary?.length || 0).toFixed(2));
+  const durMin = Math.max(1, Math.round(Number(trip.summary?.time || 0) / 60));
+  return { distanceKm: distKm, durationMin: durMin, coordinates };
+}
+
 interface LocationData {
   lat: number;
   lng: number;
@@ -199,29 +244,95 @@ export default function InteractiveMap({
     const controller = new AbortController();
     const timeoutId = setTimeout(async () => {
       try {
-        const coords = points.map((p) => `${(p as number[])[1]},${(p as number[])[0]}`).join(';');
-        const res = await fetch(
-          `https://routing.openstreetmap.de/routed-car/route/v1/driving/${coords}?overview=simplified&geometries=geojson&alternatives=true`,
+        const osrmCoords = points.map((p) => `${(p as number[])[1]},${(p as number[])[0]}`).join(';');
+        const valhallaLocs = points.map((p) => ({ lat: (p as number[])[0], lon: (p as number[])[1] }));
+
+        // Query official OSRM (exact full road geometry + alternatives) & Valhalla (shortest road distance) in parallel
+        const osrmPrimaryPromise = fetch(
+          `https://router.project-osrm.org/route/v1/driving/${osrmCoords}?overview=full&geometries=geojson&alternatives=${points.length === 2 ? '3' : 'false'}`,
           { signal: controller.signal }
-        );
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data.routes && data.routes.length > 0) {
-          const parsedRoutes: RouteOption[] = data.routes.map((r: any, idx: number) => ({
-            index: idx,
-            distanceKm: parseFloat(((r.distance || 0) / 1000).toFixed(2)),
-            durationMin: Math.max(1, Math.round((r.duration || 0) / 60)),
-            coordinates: r.geometry.coordinates.map((c: [number, number]) => [c[1], c[0]]),
-          }));
-          routeCache.set(coordsKey, parsedRoutes);
-          const shortest = findShortestIndex(parsedRoutes);
-          setRoutes(parsedRoutes);
-          onRoutesLoaded?.(parsedRoutes, shortest);
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+
+        const osrmBackupPromise = fetch(
+          `https://routing.openstreetmap.de/routed-car/route/v1/driving/${osrmCoords}?overview=full&geometries=geojson&alternatives=${points.length === 2 ? 'true' : 'false'}`,
+          { signal: controller.signal }
+        )
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+
+        const valhallaPromise = fetch('https://valhalla1.openstreetmap.de/route', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            locations: valhallaLocs,
+            costing: 'auto',
+            costing_options: { auto: { shortest: true } },
+            units: 'kilometers',
+            alternates: points.length === 2 ? 2 : 0,
+          }),
+          signal: controller.signal,
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+
+        const [osrmPrimary, osrmBackup, valhallaData] = await Promise.all([
+          osrmPrimaryPromise,
+          osrmBackupPromise,
+          valhallaPromise,
+        ]);
+
+        const candidates: Omit<RouteOption, 'index'>[] = [];
+        const addOsrmRoutes = (data: any) => {
+          if (data?.routes?.length > 0) {
+            for (const r of data.routes) {
+              const coordsList = r.geometry?.coordinates?.map((c: [number, number]) => [c[1], c[0]] as L.LatLngExpression) || [];
+              if (coordsList.length >= 2) {
+                candidates.push({
+                  distanceKm: parseFloat(((r.distance || 0) / 1000).toFixed(2)),
+                  durationMin: Math.max(1, Math.round((r.duration || 0) / 60)),
+                  coordinates: coordsList,
+                });
+              }
+            }
+          }
+        };
+
+        addOsrmRoutes(osrmPrimary);
+        if (candidates.length === 0) addOsrmRoutes(osrmBackup);
+
+        if (valhallaData?.trip) {
+          const primaryValhalla = parseValhallaTrip(valhallaData.trip);
+          if (primaryValhalla) candidates.push(primaryValhalla);
+          if (Array.isArray(valhallaData.alternates)) {
+            for (const alt of valhallaData.alternates) {
+              const altParsed = parseValhallaTrip(alt?.trip);
+              if (altParsed) candidates.push(altParsed);
+            }
+          }
+        }
+
+        if (candidates.length > 0) {
+          // Sort shortest distance first, and deduplicate routes that are nearly identical (within 2 km)
+          candidates.sort((a, b) => a.distanceKm - b.distanceKm);
+          const uniqueRoutes: RouteOption[] = [];
+          for (const c of candidates) {
+            const isDup = uniqueRoutes.some((u) => Math.abs(u.distanceKm - c.distanceKm) < 2);
+            if (!isDup) {
+              uniqueRoutes.push({ ...c, index: uniqueRoutes.length });
+            }
+            if (uniqueRoutes.length >= 4) break;
+          }
+          routeCache.set(coordsKey, uniqueRoutes);
+          const shortest = findShortestIndex(uniqueRoutes);
+          setRoutes(uniqueRoutes);
+          onRoutesLoaded?.(uniqueRoutes, shortest);
         }
       } catch {
         // Keep fallback straight-line route on timeout/abort
       }
-    }, 150);
+    }, 100);
 
     return () => {
       controller.abort();

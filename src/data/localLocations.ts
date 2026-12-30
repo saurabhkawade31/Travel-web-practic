@@ -23,7 +23,7 @@ export const localLocations: Omit<LocationResult, 'score' | 'source'>[] = [
   { id: 'c11', name: 'Vaijapur', type: 'city', state: 'Maharashtra', lat: 19.9217, lon: 74.7285 },
   { id: 'c12', name: 'Khuldabad', type: 'city', state: 'Maharashtra', lat: 20.0089, lon: 75.1886 },
   { id: 'c13', name: 'Jalna', type: 'city', state: 'Maharashtra', lat: 19.8347, lon: 75.8800 },
-  { id: 'c14', name: 'Khamgaon, Kannad', type: 'village', state: 'Maharashtra', lat: 20.2300, lon: 75.0500 },
+  { id: 'c14', name: 'Khamgaon, Kannad', type: 'village', state: 'Maharashtra', lat: 20.1483, lon: 74.9482 },
   { id: 'c14b', name: 'Khamgaon (Buldhana)', type: 'city', state: 'Maharashtra', lat: 20.7061, lon: 76.5665 },
   { id: 'c15', name: 'Amravati', type: 'city', state: 'Maharashtra', lat: 20.9320, lon: 77.7523 },
   { id: 'c16', name: 'Akola', type: 'city', state: 'Maharashtra', lat: 20.7002, lon: 77.0082 },

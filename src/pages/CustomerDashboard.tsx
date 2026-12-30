@@ -101,7 +101,7 @@ const AbstractMiniMap = ({ from, to, status }: { from: string, to: string, statu
       <div className="relative w-full max-w-xs flex items-center justify-between">
         <div className="flex flex-col items-center gap-1 z-10">
           <div className={`w-4 h-4 rounded-full bg-indigo-600 border-2 border-white`}></div>
-          <span className={`text-[10px] font-medium truncate w-20 text-center text-gray-600`}>{from.split(',')[0]}</span>
+          <span className={`text-[10px] font-medium truncate w-20 text-center text-gray-600`}>{(from || 'Pickup').split(',')[0]}</span>
         </div>
         <div className="flex-1 h-0 border-t-2 border-dashed border-indigo-300/50 mx-2 relative">
           <motion.div 
@@ -115,7 +115,7 @@ const AbstractMiniMap = ({ from, to, status }: { from: string, to: string, statu
         </div>
         <div className="flex flex-col items-center gap-1 z-10">
           <div className={`w-4 h-4 rounded-full bg-purple-600 border-2 border-white`}></div>
-          <span className={`text-[10px] font-medium truncate w-20 text-center text-gray-600`}>{to.split(',')[0]}</span>
+          <span className={`text-[10px] font-medium truncate w-20 text-center text-gray-600`}>{(to || 'Drop').split(',')[0]}</span>
         </div>
       </div>
     </div>
@@ -342,6 +342,7 @@ export default function CustomerDashboard() {
   const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
   const [availableRoutes, setAvailableRoutes] = useState<RouteOption[]>([]);
   const [selectedRouteIndex, setSelectedRouteIndex] = useState<number>(0);
+  const [bookingFilter, setBookingFilter] = useState<string>('All');
   const [showCostBreakdown, setShowCostBreakdown] = useState(false);
   const [isAC, setIsAC] = useState(false);
 
@@ -437,6 +438,9 @@ export default function CustomerDashboard() {
 
   useEffect(() => {
     localStorage.setItem('customerActiveTab', activeTab);
+    if (activeTab === 'bookings' && user) {
+      fetchBookings(true);
+    }
   }, [activeTab]);
 
   useEffect(() => {
@@ -445,15 +449,19 @@ export default function CustomerDashboard() {
       fetchProfile();
     }
 
+    const belongsToUser = (b: any) =>
+      b?.userId === user?.id ||
+      (user?.email && b?.userEmail && String(b.userEmail).toLowerCase() === String(user.email).toLowerCase());
+
     socket.on('booking:updated', (updatedBooking) => {
-      if (updatedBooking.userId === user?.id) {
+      if (belongsToUser(updatedBooking)) {
         setBookings(prev => prev.map(b => b.id === updatedBooking.id ? { ...b, ...updatedBooking } : b));
       }
     });
 
     socket.on('booking:created', (newBooking) => {
-      if (newBooking.userId === user?.id) {
-        setBookings(prev => [...prev, newBooking]);
+      if (belongsToUser(newBooking)) {
+        setBookings(prev => (prev.some(b => b.id === newBooking.id) ? prev : [newBooking, ...prev]));
       }
     });
 
@@ -688,12 +696,17 @@ export default function CustomerDashboard() {
   const fetchBookings = async (forceRefresh: boolean = false) => {
     try {
       if (user) {
-        const data = await api.getBookings(user.id, false, forceRefresh);
-        setBookings(data);
+        const data = await api.getBookings(user.id, false, forceRefresh, 1, 500);
+        setBookings(Array.isArray(data) ? data : []);
       }
     } catch (error: any) {
-      if (error?.message === 'Failed to fetch') {
+      const msg = error?.message || '';
+      if (msg === 'Failed to fetch') {
         console.warn('Network connection to server temporarily lost. Retrying later...');
+      } else if (msg === 'Forbidden' || msg === 'Unauthorized') {
+        toast.error('Session expired. Please sign in again.');
+        logout();
+        navigate('/login');
       } else {
         logger.error('Failed to fetch bookings:', error);
       }
@@ -2635,9 +2648,11 @@ export default function CustomerDashboard() {
             </div>
           ) : (
             <div className="max-w-5xl mx-auto">
-              <div className="flex justify-between items-center mb-5">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
                 <div className="flex items-center gap-3">
-                  <h3 className="text-base font-bold text-slate-800 tracking-tight">Recent &amp; Upcoming Rides</h3>
+                  <h3 className="text-base font-bold text-slate-800 tracking-tight">
+                    All Bookings ({bookings.length})
+                  </h3>
                   <button 
                     onClick={() => {
                       setLoading(true);
@@ -2651,6 +2666,32 @@ export default function CustomerDashboard() {
                   </button>
                 </div>
               </div>
+
+              {bookings.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-5 pb-3 border-b border-slate-100">
+                  {(['All', 'Pending', 'Confirmed', 'Assigned', 'Ongoing', 'Completed', 'Cancelled'] as const).map((status) => {
+                    const count = status === 'All' ? bookings.length : bookings.filter(b => b.rideStatus === status).length;
+                    const active = bookingFilter === status;
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => setBookingFilter(status)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                          active
+                            ? 'bg-blue-600 text-white shadow-sm'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                        }`}
+                      >
+                        <span>{status}</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${active ? 'bg-white/20 text-white' : 'bg-white text-slate-700'}`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               
               <div className="space-y-6">
                 {loading ? (
@@ -2699,7 +2740,11 @@ export default function CustomerDashboard() {
                   </motion.div>
                 ) : (
                   <div className={`space-y-4`}>
-                    {bookings.map((booking, index) => (
+                    {(bookingFilter === 'All' ? bookings : bookings.filter(b => b.rideStatus === bookingFilter)).length === 0 ? (
+                      <div className="rounded-2xl p-8 text-center bg-slate-50 border border-slate-200/80 text-sm text-slate-600">
+                        No {bookingFilter} bookings found.
+                      </div>
+                    ) : (bookingFilter === 'All' ? bookings : bookings.filter(b => b.rideStatus === bookingFilter)).map((booking, index) => (
                       <div key={booking.id} className="relative group">
                         <div className={`rounded-2xl overflow-hidden transition-all bg-white/50 dark:bg-[#ffffff]/5 hover:bg-white/80 dark:hover:bg-[#ffffff]/10 border border-gray-200 dark:border-[#ffffff]/10 shadow-sm`}>
                           {/* Always visible header */}
@@ -2717,7 +2762,7 @@ export default function CustomerDashboard() {
                                 </span>
                                 {booking.timestamp && (
                                   <span className="text-[10px] text-gray-400 hidden sm:inline">
-                                    {format(new Date(booking.timestamp), "MMM d, yyyy")}
+                                    {safeFormatDate(booking.timestamp, "MMM d, yyyy")}
                                   </span>
                                 )}
                               </div>
@@ -2738,7 +2783,7 @@ export default function CustomerDashboard() {
                                   {safeFormatDate(booking.rideDate, 'h:mm a')}
                                 </div>
                                 <div className="font-semibold text-gray-900">
-                                  ₹{parseFloat(booking.fareAmount).toFixed(2)}
+                                  ₹{(parseFloat(booking.fareAmount) || 0).toFixed(2)}
                                 </div>
                               </div>
                             </div>
@@ -2782,7 +2827,7 @@ export default function CustomerDashboard() {
                                     )}
                                     <div>
                                       <p className="text-gray-500 mb-1">Booked On</p>
-                                      <p className="font-medium text-gray-900">{booking.timestamp ? format(new Date(booking.timestamp), "MMM d, h:mm a") : 'N/A'}</p>
+                                      <p className="font-medium text-gray-900">{booking.timestamp ? safeFormatDate(booking.timestamp, "MMM d, h:mm a") : 'N/A'}</p>
                                     </div>
                                     <div className="col-span-2 sm:col-span-4 mt-2 pt-2 border-t border-gray-200/50">
                                       <AbstractMiniMap 

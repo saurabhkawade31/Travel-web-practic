@@ -669,8 +669,21 @@ async function startServer() {
           )
         );
       } else if (finalUserId) {
-        bookings = bookings.filter(b => b.userId === finalUserId);
+        const targetId = String(finalUserId).trim();
+        const authEmail = isUserAdmin ? '' : String(authUser.email || '').trim().toLowerCase();
+        bookings = bookings.filter(b =>
+          String(b.userId || '').trim() === targetId ||
+          (authEmail && String(b.userEmail || '').trim().toLowerCase() === authEmail)
+        );
       }
+
+      // Show newest bookings first so newly created rides are never pushed past page 1
+      bookings.reverse();
+      bookings.sort((a: any, b: any) => {
+        const ta = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tb = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return (isNaN(tb) ? 0 : tb) - (isNaN(ta) ? 0 : ta);
+      });
 
       // Pagination
       const startIndex = (parsedPage - 1) * parsedLimit;

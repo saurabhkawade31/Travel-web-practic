@@ -89,7 +89,7 @@ export const api = {
     return res.json();
   },
 
-  async getBookings(userId?: string, isAdmin?: boolean, forceRefresh?: boolean, page: number = 1, limit: number = 50) {
+  async getBookings(userId?: string, isAdmin?: boolean, forceRefresh?: boolean, page: number = 1, limit: number = 500) {
     let url = `${API_URL}/bookings`;
     const params = new URLSearchParams();
     if (userId) params.append('userId', userId);
