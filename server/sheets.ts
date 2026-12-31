@@ -202,16 +202,18 @@ export async function initSheets() {
             }
           }
 
+          // Only apply header styling once if first cell isn't bold yet to save Google Sheets API quota on restarts
           await sheet.loadCells({ startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: sheet.headerValues.length });
-          for (let i = 0; i < sheet.headerValues.length; i++) {
-            const cell = sheet.getCell(0, i);
-            cell.textFormat = { bold: true };
-            cell.wrapStrategy = 'CLIP';
+          const firstCellBold = sheet.getCell(0, 0).textFormat?.bold;
+          if (!firstCellBold) {
+            for (let i = 0; i < sheet.headerValues.length; i++) {
+              const cell = sheet.getCell(0, i);
+              cell.textFormat = { bold: true };
+              cell.wrapStrategy = 'CLIP';
+            }
+            await sheet.saveUpdatedCells();
+            await sheet.updateProperties({ gridProperties: { frozenRowCount: 1, rowCount: sheet.rowCount, columnCount: sheet.columnCount } });
           }
-          await sheet.saveUpdatedCells();
-          
-          await sheet.updateProperties({ gridProperties: { frozenRowCount: 1, rowCount: sheet.rowCount, columnCount: sheet.columnCount } });
-          await sheet.autoResizeDimensions('COLUMNS', { startIndex: 0, endIndex: sheet.columnCount });
         } catch (err) {
           console.error(`Error formatting sheet ${title}:`, err);
         }
@@ -233,7 +235,7 @@ export function getDoc() {
 
 const rowCache = new Map<string, { data: any[], timestamp: number }>();
 const fetchPromises = new Map<string, Promise<any[]>>();
-const CACHE_TTL = 30000; // 30 seconds
+const CACHE_TTL = 120000; // 2 minutes (invalidated immediately on writes)
 
 export async function getCachedRows(sheetTitle: string, forceRefresh: boolean = false) {
   // Ensure that initialization is fully complete before checking doc
@@ -274,18 +276,22 @@ export function invalidateCache(sheetTitle: string) {
 }
 
 export function startCacheWarmer() {
-  setInterval(async () => {
+  // Warm active sheets cleanly on a 90s cycle without exceeding Google Sheets read quotas
+  const warmSheets = async () => {
     if (!doc) return;
-    const requiredSheets = ['Users', 'Bookings', 'Staff', 'Revenue Logs', 'vehicles', 'drivers'];
+    const requiredSheets = ['Users', 'Bookings', 'vehicles', 'drivers'];
     for (const title of requiredSheets) {
       if (doc.sheetsByTitle[title]) {
         try {
-          // Fetch in background to keep cache fresh
           await getCachedRows(title, true);
         } catch (err) {
           console.error(`Cache warmer failed for ${title}:`, err);
         }
       }
     }
-  }, 25000); // Every 25 seconds
+  };
+  warmSheets().catch(console.error);
+  setInterval(() => {
+    warmSheets().catch(console.error);
+  }, 90000);
 }

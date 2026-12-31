@@ -10,31 +10,38 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      NODE_OPTIONS: "--max-old-space-size=512"
+      UV_THREADPOOL_SIZE: "8"
     ports:
       - "${APP_PORT:-3000}:3000"
     restart: unless-stopped
+    stop_grace_period: 10s
     init: true
     read_only: true
     tmpfs:
-      - /tmp:noexec,nosuid,size=64m
+      - /tmp:noexec,nosuid,size=128m
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 30s
+      interval: 20s
       timeout: 5s
       retries: 3
       start_period: 15s
     deploy:
       resources:
         limits:
-          cpus: "1.0"
-          memory: 512M
+          cpus: "${CPU_LIMIT:-1.5}"
+          memory: "${MEM_LIMIT:-768M}"
         reservations:
           cpus: "0.25"
-          memory: 128M
+          memory: "192M"
     logging:
       driver: json-file
       options:

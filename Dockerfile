@@ -28,8 +28,9 @@ RUN npm ci
 
 COPY . .
 
-# Build frontend (dist/) and bundle TypeScript server + seed script to ESM
+# Build frontend (dist/) + pre-compress static assets (.gz) + bundle TypeScript server & seed script
 RUN npm run build && \
+    find dist/assets -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' \) -exec gzip -k -9 {} + && \
     ./node_modules/.bin/esbuild server.ts \
       --bundle \
       --platform=node \
@@ -54,7 +55,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=3000 \
+    NODE_OPTIONS="--max-old-space-size=512" \
+    UV_THREADPOOL_SIZE=8
 
 WORKDIR /app
 

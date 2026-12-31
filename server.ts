@@ -24,23 +24,26 @@ async function startServer() {
   // See https://express-rate-limit.github.io/ERR_ERL_UNEXPECTED_X_FORWARDED_FOR/
   app.set('trust proxy', 1);
 
-  // Rate limiter setup
+  // Rate limiter setup (generous API limit so map typing/polling never hits 429)
   const apiLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, 
-    max: 100, 
+    windowMs: 15 * 60 * 1000,
+    max: 1200,
+    skip: (req) => req.path === '/health',
     message: { error: 'Too many requests, please try again later' },
     validate: { xForwardedForHeader: false, trustProxy: false }
   });
 
   const authLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000, 
-    max: 20, 
+    windowMs: 15 * 60 * 1000,
+    max: 60,
     message: { error: 'Too many auth attempts, please try again later' },
     validate: { xForwardedForHeader: false, trustProxy: false }
   });
   
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
   const httpServer = createServer(app);
+  httpServer.keepAliveTimeout = 65000;
+  httpServer.headersTimeout = 66000;
   const io = new Server(httpServer, {
     cors: {
       origin: '*',
@@ -49,7 +52,7 @@ async function startServer() {
   });
 
   app.use(cors());
-  app.use(express.json());
+  app.use(express.json({ limit: '2mb' }));
   
   // Prevent Google Sheets Injection
   const sanitizeForSheets = (obj: any) => {
@@ -1338,8 +1341,36 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
+
+    // Serve pre-compressed .gz assets from Vite build (cuts EC2 transfer ~75%) with long-lived immutable cache
+    const assetsRoot = path.join(distPath, 'assets');
+    app.get('/assets/*', (req, res, next) => {
+      const acceptEncoding = req.headers['accept-encoding'] || '';
+      const relPath = req.path.replace(/^\/+/, '');
+      const fullPath = path.resolve(distPath, relPath);
+      if (!fullPath.startsWith(assetsRoot + path.sep)) return next();
+      if (acceptEncoding.includes('gzip') && fs.existsSync(`${fullPath}.gz`)) {
+        if (relPath.endsWith('.js')) res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        else if (relPath.endsWith('.css')) res.setHeader('Content-Type', 'text/css; charset=utf-8');
+        else if (relPath.endsWith('.svg')) res.setHeader('Content-Type', 'image/svg+xml');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+        return res.sendFile(`${fullPath}.gz`);
+      }
+      next();
+    });
+
+    app.use(express.static(distPath, {
+      maxAge: '7d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    }));
     app.get('*', (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
@@ -1347,6 +1378,16 @@ async function startServer() {
   httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
+
+  const gracefulShutdown = (signal: string) => {
+    console.log(`${signal} received, shutting down cleanly...`);
+    io.close();
+    httpServer.close(() => process.exit(0));
+    const forceTimer: any = setTimeout(() => process.exit(0), 5000);
+    forceTimer?.unref?.();
+  };
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 startServer();
