@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
 import { validateEmail, validatePassword } from '../lib/validation';
-import { Plane, Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck, Car, UserCog } from 'lucide-react';
+import { Plane, Mail, Lock, Eye, EyeOff, ArrowRight, ShieldCheck } from 'lucide-react';
 import { motion } from 'motion/react';
 import GenuineIndiaMap from '../components/GenuineIndiaMap';
 import { toast } from 'sonner';
@@ -203,37 +203,7 @@ export default function Login() {
               </button>
             </div>
 
-            {/* Divider */}
-            <div className="relative py-2">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-blue-200/80" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="px-3 bg-white/80 rounded-full text-slate-500 font-semibold tracking-wider">
-                  Other Portals
-                </span>
-              </div>
-            </div>
-
-            {/* Working Portal Switcher Buttons */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <Link
-                to="/driver"
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-white/95 hover:bg-white border border-blue-100 text-slate-700 hover:text-blue-700 text-xs font-semibold shadow-sm transition-all"
-              >
-                <Car className="h-4 w-4 text-blue-600" />
-                <span>Driver Portal</span>
-              </Link>
-              <Link
-                to="/staff"
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-2xl bg-white/95 hover:bg-white border border-blue-100 text-slate-700 hover:text-blue-700 text-xs font-semibold shadow-sm transition-all"
-              >
-                <UserCog className="h-4 w-4 text-indigo-600" />
-                <span>Staff Portal</span>
-              </Link>
-            </div>
-
-            <div className="text-center pt-1">
+            <div className="text-center pt-2">
               <Link
                 to="/"
                 className="text-xs font-medium text-slate-500 hover:text-blue-600 transition-colors"
